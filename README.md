@@ -90,7 +90,8 @@ We collect children's data only with informed parental consent and only what we 
 future_einzo/
 ├── README.md              Project overview (this file)
 └── docs/
-    └── 1.foundation.md    Vision, mission, core values and problem statement
+    ├── 1.foundation.md            Vision, mission, core values and problem statement
+    └── 2.research_direction.md    Research aim, objectives, questions, hypotheses, method, ethics and timeline
 ```
 
 ## Documentation
@@ -98,6 +99,7 @@ future_einzo/
 | Document | Contents |
 |---|---|
 | [1. Foundation](docs/1.foundation.md) | [Vision](docs/1.foundation.md#vision), [Mission](docs/1.foundation.md#mission), [Core Values](docs/1.foundation.md#core-values), [Problem Statement](docs/1.foundation.md#problem-statement) |
+| [2. Research Direction](docs/2.research_direction.md) | [Background](docs/2.research_direction.md#background), [Aim](docs/2.research_direction.md#research-aim), [Objectives](docs/2.research_direction.md#research-objectives), [Questions](docs/2.research_direction.md#research-questions), [Hypotheses](docs/2.research_direction.md#hypotheses), [Method](docs/2.research_direction.md#research-method), [AI](docs/2.research_direction.md#role-of-ai-in-the-research), [Data Science](docs/2.research_direction.md#role-of-data-science-in-the-research), [Machine Learning](docs/2.research_direction.md#role-of-machine-learning-in-the-research), [Ethics](docs/2.research_direction.md#ethics), [Expected Outcomes](docs/2.research_direction.md#expected-outcomes), [Timeline](docs/2.research_direction.md#timeline), [Final Goal](docs/2.research_direction.md#final-goal) |
 
 ## Project status
 
