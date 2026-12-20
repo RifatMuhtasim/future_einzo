@@ -33,3 +33,11 @@ def school_logo_path(instance, filename):
 
 def school_cover_path(instance, filename):
     return _random_path("schools/covers", filename)
+
+
+def school_gallery_path(instance, filename):
+    return _random_path("schools/gallery", filename)
+
+
+def school_gallery_thumb_path(instance, filename):
+    return _random_path("schools/gallery/thumbs", filename)

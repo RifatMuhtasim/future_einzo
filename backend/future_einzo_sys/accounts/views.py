@@ -15,7 +15,8 @@ from students.services import create_student_for_parent
 
 from .backends import TenantBackend
 from .domains import school_for_host, school_for_origin
-from .models import Account, AccountToken, Role, School, SchoolPage
+from .images import make_thumbnail
+from .models import Account, AccountToken, Role, School, SchoolPage, SchoolPhoto
 from .permissions import IsManager
 from .serializers import (
     AccountSerializer,
@@ -24,6 +25,7 @@ from .serializers import (
     ParentCreateSerializer,
     PublicSchoolPageSerializer,
     SchoolPageSerializer,
+    SchoolPhotoSerializer,
     SchoolSummarySerializer,
     SignupSerializer,
 )
@@ -223,6 +225,48 @@ class SchoolPageEditView(generics.RetrieveUpdateAPIView):
     def update(self, request, *args, **kwargs):
         kwargs["partial"] = True  # PUT and PATCH both only touch what was sent
         return super().update(request, *args, **kwargs)
+
+
+class SchoolPhotoListView(generics.ListCreateAPIView):
+    """Owner/admin list and upload their own school's gallery photos. The
+    school comes from the caller, like every admin endpoint."""
+
+    permission_classes = [IsManager]
+    serializer_class = SchoolPhotoSerializer
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_queryset(self):
+        return SchoolPhoto.objects.filter(school=self.request.user.school)
+
+    def perform_create(self, serializer):
+        school = self.request.user.school
+        existing = SchoolPhoto.objects.filter(school=school)
+        if existing.count() >= SchoolPhoto.MAX_PER_SCHOOL:
+            raise serializers.ValidationError({"image": [f"A gallery holds at most {SchoolPhoto.MAX_PER_SCHOOL} photos."]})
+        last = existing.order_by("-position").values_list("position", flat=True).first()
+        photo = serializer.save(school=school, position=(last or 0) + 1)
+        thumbnail = make_thumbnail(photo.image)
+        if thumbnail:
+            photo.thumbnail.save(thumbnail.name, thumbnail, save=True)
+
+
+class SchoolPhotoDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """Edit a caption or the order, or delete a photo (and its files). Another
+    school's photo is not in the queryset, so it is a 404."""
+
+    permission_classes = [IsManager]
+    serializer_class = SchoolPhotoSerializer
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        return SchoolPhoto.objects.filter(school=self.request.user.school)
+
+    def perform_destroy(self, instance):
+        for image in (instance.image, instance.thumbnail):
+            if image:
+                image.delete(save=False)
+        instance.delete()
 
 
 class ResolveDomainView(APIView):

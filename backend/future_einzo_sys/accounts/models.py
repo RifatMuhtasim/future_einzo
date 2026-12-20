@@ -13,7 +13,13 @@ from django.utils import timezone
 from .domains import host_variants, normalize_domain, reserved_hosts
 from .identifiers import normalize_email, normalize_phone
 from .modes import SchoolMode
-from .uploads import account_photo_path, school_cover_path, school_logo_path
+from .uploads import (
+    account_photo_path,
+    school_cover_path,
+    school_gallery_path,
+    school_gallery_thumb_path,
+    school_logo_path,
+)
 from .validators import validate_image_size
 
 
@@ -95,6 +101,38 @@ class SchoolPage(models.Model):
 
     def __str__(self):
         return f"Page of {self.school}"
+
+
+class SchoolPhoto(models.Model):
+    """One photo in a school's public gallery.
+
+    A row (not a key in SchoolPage.content) because it is an uploaded file:
+    the upload is size-capped and verified by Pillow like every other image,
+    and a small thumbnail is generated so phones on slow networks never have
+    to download the original. Not syncable; deleting removes the files.
+    """
+
+    MAX_PER_SCHOOL = 24
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="photos")
+    image = models.ImageField(
+        upload_to=school_gallery_path, validators=[validate_image_size],
+        width_field="width", height_field="height",
+    )
+    width = models.PositiveIntegerField(default=0, editable=False)
+    height = models.PositiveIntegerField(default=0, editable=False)
+    thumbnail = models.ImageField(upload_to=school_gallery_thumb_path, blank=True, editable=False)
+    caption_bn = models.CharField(max_length=200, blank=True)
+    caption_en = models.CharField(max_length=200, blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "created_at"]
+
+    def __str__(self):
+        return f"Photo of {self.school} ({self.pk})"
 
 
 class User(AbstractUser):
