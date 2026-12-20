@@ -7,7 +7,7 @@ import StaffShell from './StaffShell'
  * else shares the staff shell. */
 export default function AppShell() {
   const { account } = useAuth()
-  useDocumentTitle(account ? `${account.school.name} · Portal` : null)
+  useDocumentTitle(account ? `${account.school.name} · Future Einzo` : null)
   if (!account) return null
   return account.role === 'parent' ? <ParentShell /> : <StaffShell />
 }

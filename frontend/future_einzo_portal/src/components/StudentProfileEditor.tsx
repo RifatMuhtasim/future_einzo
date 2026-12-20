@@ -1,21 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { Camera, CheckCircle2, Clock, FileText, XCircle } from 'lucide-react'
 
 import { errorMessage } from '../api/client'
+import { fieldErrors } from '../api/errors'
 import { studentsApi } from '../api/endpoints'
 import type { Student } from '../api/types'
-import { BLOOD_GROUPS, CLASS_OPTIONS, classLabel } from '../nav'
-import {
-  Avatar,
-  Button,
-  Card,
-  ErrorState,
-  FormError,
-  LoadingState,
-  Select,
-  StatusChip,
-  TextInput,
-} from './ui'
+import { useI18n } from '../i18n/I18nContext'
+import { BLOOD_GROUPS, CLASS_OPTIONS } from '../nav'
+import { Avatar, Button, Card, CardHeader, ErrorState, FormError, Input, Select, SkeletonForm, StatusBadge, cx, useToast } from './ui'
 
 interface Props {
   studentId: string
@@ -29,26 +22,22 @@ interface Props {
  * by parents, and by staff in "view as parent" mode. Which fields exist is
  * decided by the API per role; this only renders what it was sent. */
 export default function StudentProfileEditor({ studentId, asParent, canRequestAdmission }: Props) {
+  const { t } = useI18n()
   const query = useQuery({ queryKey: ['student', studentId], queryFn: () => studentsApi.get(studentId) })
 
-  if (query.isLoading) return <LoadingState />
+  if (query.isLoading) return <SkeletonForm fields={4} />
   if (query.isError || !query.data) {
-    return <ErrorState message={errorMessage(query.error, 'This student could not be loaded.')} onRetry={() => query.refetch()} />
+    return <ErrorState message={errorMessage(query.error, t.child.loadError)} onRetry={() => query.refetch()} />
   }
-  // Keyed by student only: remounting on every server update would wipe the
-  // "Saved" message and any unsaved edits (e.g. when a photo upload finishes).
-  return (
-    <ProfileForm
-      key={query.data.id}
-      student={query.data}
-      asParent={asParent}
-      canRequestAdmission={canRequestAdmission}
-    />
-  )
+  // Keyed by student only: remounting on every server update would wipe any
+  // unsaved edits (e.g. when a photo upload finishes).
+  return <ProfileForm key={query.data.id} student={query.data} asParent={asParent} canRequestAdmission={canRequestAdmission} />
 }
 
 function ProfileForm({ student, asParent, canRequestAdmission }: { student: Student; asParent?: boolean; canRequestAdmission: boolean }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
+  const { t, f, gradeLabel } = useI18n()
   const [form, setForm] = useState({
     full_name: student.full_name,
     date_of_birth: student.date_of_birth ?? '',
@@ -56,8 +45,8 @@ function ProfileForm({ student, asParent, canRequestAdmission }: { student: Stud
     requested_class: student.requested_class ?? '',
     grade_level: student.grade_level ?? '',
   })
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['student', student.id] })
@@ -68,7 +57,7 @@ function ProfileForm({ student, asParent, canRequestAdmission }: { student: Stud
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = {
-        full_name: form.full_name,
+        full_name: form.full_name.trim(),
         date_of_birth: form.date_of_birth || null,
         blood_group: form.blood_group,
       }
@@ -78,12 +67,13 @@ function ProfileForm({ student, asParent, canRequestAdmission }: { student: Stud
     },
     onSuccess: () => {
       setError(null)
-      setSaved(true)
+      setErrors({})
+      toast.success(t.child.savedToast)
       refresh()
     },
     onError: (err) => {
-      setSaved(false)
-      setError(errorMessage(err))
+      setErrors(fieldErrors(err))
+      setError(errorMessage(err, t.common.genericError))
     },
   })
 
@@ -94,46 +84,69 @@ function ProfileForm({ student, asParent, canRequestAdmission }: { student: Stud
       return studentsApi.update(student.id, data)
     },
     onSuccess: () => {
-      setError(null)
+      toast.success(t.child.photoToast)
       refresh()
     },
-    onError: (err) => setError(errorMessage(err, 'The photo could not be uploaded.')),
+    onError: (err) => toast.error(errorMessage(err, t.child.photoError)),
   })
 
   const request = useMutation({
     mutationFn: () => studentsApi.requestAdmission(student.id),
     onSuccess: () => {
-      setError(null)
+      toast.success(t.child.requestedToast)
       refresh()
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: (err) => toast.error(errorMessage(err, t.common.genericError)),
   })
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setSaved(false)
     setForm((prev) => ({ ...prev, [key]: e.target.value }))
+    if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' }))
   }
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (!form.full_name.trim()) {
+      setErrors({ full_name: t.common.required })
+      return
+    }
     save.mutate()
   }
 
   const status = student.admission_status
   const canApply = canRequestAdmission && (status === 'draft' || status === 'rejected')
+  const dirty =
+    form.full_name !== student.full_name ||
+    form.date_of_birth !== (student.date_of_birth ?? '') ||
+    form.blood_group !== (student.blood_group ?? '') ||
+    form.requested_class !== (student.requested_class ?? '') ||
+    form.grade_level !== (student.grade_level ?? '')
+  const classOptions = CLASS_OPTIONS.map((o) => ({ value: o.value, label: gradeLabel(o.value) }))
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <Card>
-        <form onSubmit={submit} className="space-y-5">
-          <div className="flex items-center gap-4">
-            <Avatar src={student.photo} name={student.full_name} size={80} />
+        <form onSubmit={submit} className="space-y-6" noValidate>
+          <div className="flex items-center gap-5">
+            <div className="relative">
+              <Avatar src={student.photo} name={student.full_name} size={88} alt={f(t.child.photoAlt, { name: student.full_name })} />
+              <span aria-hidden className="absolute -right-1 -bottom-1 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-white ring-2 ring-surface">
+                <Camera size={15} />
+              </span>
+            </div>
             <div>
-              <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100 focus-within:outline-2">
-                {upload.isPending ? 'Uploading…' : student.photo ? 'Change photo' : 'Upload photo'}
+              <p className="text-xl font-semibold text-ink">{student.full_name}</p>
+              <label
+                className={cx(
+                  'mt-2 inline-flex min-h-9 cursor-pointer items-center rounded-md border border-line-strong bg-surface px-3 text-sm font-semibold text-ink shadow-xs hover:bg-surface-muted',
+                  'focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-accent',
+                  upload.isPending && 'cursor-wait opacity-70',
+                )}
+              >
+                {upload.isPending ? t.profile.uploading : student.photo ? t.profile.changePhoto : t.profile.uploadPhoto}
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   className="sr-only"
                   disabled={upload.isPending}
                   onChange={(e) => {
@@ -143,73 +156,82 @@ function ProfileForm({ student, asParent, canRequestAdmission }: { student: Stud
                   }}
                 />
               </label>
-              <p className="mt-1 text-xs text-slate-500">JPG or PNG, up to 5 MB.</p>
+              <p className="mt-1 text-xs text-ink-subtle">{t.profile.photoHint}</p>
             </div>
           </div>
 
           <FormError message={error} />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextInput label="Full name" value={form.full_name} onChange={set('full_name')} required />
-            <TextInput label="Date of birth" type="date" value={form.date_of_birth} onChange={set('date_of_birth')} />
-            <Select
-              label="Blood group"
-              value={form.blood_group}
-              onChange={set('blood_group')}
-              placeholder="Not set"
-              options={BLOOD_GROUPS.map((value) => ({ value, label: value }))}
-            />
+            <Input label={t.child.name} value={form.full_name} onChange={set('full_name')} error={errors.full_name} required />
+            <Input label={t.child.dob} type="date" value={form.date_of_birth} onChange={set('date_of_birth')} error={errors.date_of_birth} />
+            <Select label={t.child.bloodGroup} value={form.blood_group} onChange={set('blood_group')} placeholder={t.child.notSet} options={BLOOD_GROUPS.map((value) => ({ value, label: value }))} />
             {student.requested_class !== undefined && (
               <Select
-                label="Class applying for"
+                label={t.child.classApplying}
                 value={form.requested_class}
                 onChange={set('requested_class')}
-                placeholder="Choose a class"
-                options={CLASS_OPTIONS}
+                placeholder={t.child.chooseClass}
+                options={classOptions}
                 disabled={status === 'requested'}
+                error={errors.requested_class}
               />
             )}
             {!asParent && (
-              <TextInput label="Current class" value={form.grade_level} onChange={set('grade_level')} hint="Set automatically when admission is accepted." />
+              <Input label={t.child.currentClass} value={form.grade_level} onChange={set('grade_level')} hint={t.child.currentClassHint} />
             )}
           </div>
 
-          <div className="flex items-center gap-3">
-            <Button type="submit" busy={save.isPending}>
-              Save changes
+          <div className="flex items-center gap-3 border-t border-line pt-5">
+            <Button type="submit" busy={save.isPending} disabled={!dirty}>
+              {t.common.saveChanges}
             </Button>
-            {saved && <span className="text-sm text-emerald-700">Saved.</span>}
           </div>
         </form>
       </Card>
 
       {status !== undefined && (
-        <Card className="h-fit space-y-3">
-          <h2 className="font-semibold">Admission</h2>
-          <StatusChip status={status} />
-          {student.requested_class && <p className="text-sm text-slate-600">Applying for {classLabel(student.requested_class)}.</p>}
+        <Card className="h-fit">
+          <CardHeader title={t.child.admission} icon={<FileText size={18} />} />
+          <StatusBadge status={status} />
+          <AdmissionTimeline student={student} />
           {student.latest_admission?.notes && (
-            <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-              <span className="font-medium">Note from school: </span>
+            <p className="mt-4 rounded-lg bg-surface-muted p-3 text-sm text-ink">
+              <span className="font-medium">{t.child.noteFromSchool}: </span>
               {student.latest_admission.notes}
             </p>
           )}
-          {status === 'requested' && <p className="text-sm text-slate-600">The school is reviewing this application.</p>}
           {canApply && (
-            <Button
-              onClick={() => request.mutate()}
-              busy={request.isPending}
-              disabled={!student.requested_class}
-              className="w-full"
-            >
-              {status === 'rejected' ? 'Apply again' : 'Request admission'}
-            </Button>
-          )}
-          {canApply && !student.requested_class && (
-            <p className="text-xs text-slate-500">Choose and save a class first.</p>
+            <div className="mt-5">
+              <Button onClick={() => request.mutate()} busy={request.isPending} disabled={!student.requested_class} block>
+                {status === 'rejected' ? t.child.applyAgain : t.child.requestAdmission}
+              </Button>
+              {!student.requested_class && <p className="mt-2 text-xs text-ink-subtle">{t.child.chooseClassFirst}</p>}
+            </div>
           )}
         </Card>
       )}
+    </div>
+  )
+}
+
+function AdmissionTimeline({ student }: { student: Student }) {
+  const { t, f, gradeLabel } = useI18n()
+  const status = student.admission_status
+  const line = {
+    draft: { icon: FileText, text: t.parent.next_draft, tone: 'text-ink-muted' },
+    requested: { icon: Clock, text: t.child.reviewing, tone: 'text-warning-700' },
+    accepted: { icon: CheckCircle2, text: f(t.child.admittedTo, { class: gradeLabel(student.grade_level || student.requested_class) }), tone: 'text-success-700' },
+    rejected: { icon: XCircle, text: t.parent.next_rejected, tone: 'text-danger-700' },
+  }[status ?? 'draft']
+  const Icon = line.icon
+  return (
+    <div className="mt-4 space-y-2 text-sm">
+      {student.requested_class && status !== 'accepted' && <p className="text-ink-muted">{f(t.child.applyingFor, { class: gradeLabel(student.requested_class) })}</p>}
+      <p className={cx('flex items-start gap-2', line.tone)}>
+        <Icon size={17} aria-hidden className="mt-0.5 shrink-0" />
+        <span>{line.text}</span>
+      </p>
     </div>
   )
 }

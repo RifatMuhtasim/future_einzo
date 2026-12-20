@@ -31,6 +31,6 @@ export function useTenantPaths() {
     signup: `${base}/signup`,
     app,
     /** Where a signed-in account lands. */
-    landing: (account: Pick<Account, 'role'>) => `${app}/${account.role === 'parent' ? 'children' : 'students'}`,
+    landing: (account: Pick<Account, 'role'>) => `${app}/${account.role === 'parent' ? 'children' : 'dashboard'}`,
   }
 }

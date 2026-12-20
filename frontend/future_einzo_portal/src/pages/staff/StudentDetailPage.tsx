@@ -1,36 +1,36 @@
-import { Link, useParams } from 'react-router-dom'
+import { Eye } from 'lucide-react'
+import { useParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/AuthContext'
 import StudentProfileEditor from '../../components/StudentProfileEditor'
-import { PageHeader } from '../../components/ui'
+import { ButtonLink, PageHeader } from '../../components/ui'
+import { useI18n } from '../../i18n/I18nContext'
 import { isManager } from '../../nav'
 import { useTenantPaths } from '../../tenant/useTenant'
 
 export default function StudentDetailPage() {
   const { studentId = '' } = useParams()
   const { account } = useAuth()
-  const paths = useTenantPaths()
-  const base = paths.app
+  const { t } = useI18n()
+  const base = useTenantPaths().app
 
   return (
     <>
       <PageHeader
-        title="Student profile"
-        subtitle="View and edit this student's details."
+        title={t.students.profileTitle}
+        subtitle={t.students.profileSubtitle}
+        back={{ to: `${base}/students`, label: t.students.allStudents }}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link to={`${base}/view-as/${studentId}?mode=parent`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100">
-              View as parent
-            </Link>
-            <Link to={`${base}/view-as/${studentId}?mode=student`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100">
-              View as student
-            </Link>
-          </div>
+          <>
+            <ButtonLink to={`${base}/view-as/${studentId}?mode=parent`} variant="secondary" size="sm" icon={<Eye size={16} aria-hidden />}>
+              {t.students.viewAsParent}
+            </ButtonLink>
+            <ButtonLink to={`${base}/view-as/${studentId}?mode=student`} variant="secondary" size="sm" icon={<Eye size={16} aria-hidden />}>
+              {t.students.viewAsStudent}
+            </ButtonLink>
+          </>
         }
       />
-      <Link to={`${base}/students`} className="mb-4 inline-block text-sm text-brand-700 hover:underline">
-        ← All students
-      </Link>
       <StudentProfileEditor studentId={studentId} canRequestAdmission={account ? isManager(account.role) : false} />
     </>
   )

@@ -3,8 +3,10 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { errorMessage } from '../../api/client'
+import { fieldErrors } from '../../api/errors'
 import { studentsApi } from '../../api/endpoints'
-import { Button, Card, FormError, PageHeader, Select, TextInput } from '../../components/ui'
+import { Button, Card, FormError, Input, PageHeader, Select, useToast } from '../../components/ui'
+import { useI18n } from '../../i18n/I18nContext'
 import { BLOOD_GROUPS, CLASS_OPTIONS } from '../../nav'
 import { useTenantPaths } from '../../tenant/useTenant'
 
@@ -12,60 +14,81 @@ export default function AddChildPage() {
   const paths = useTenantPaths()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const toast = useToast()
+  const { t, gradeLabel } = useI18n()
   const [form, setForm] = useState({ full_name: '', date_of_birth: '', blood_group: '', requested_class: '' })
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   const create = useMutation({
     mutationFn: (requestAdmission: boolean) =>
       studentsApi.create({
-        full_name: form.full_name,
+        full_name: form.full_name.trim(),
         date_of_birth: form.date_of_birth || null,
         blood_group: form.blood_group,
         requested_class: form.requested_class,
         request_admission: requestAdmission,
       }),
-    onSuccess: (student) => {
+    onSuccess: (student, requestAdmission) => {
       queryClient.invalidateQueries({ queryKey: ['students'] })
+      toast.success(requestAdmission ? t.child.requestedToast : t.child.savedToast)
       navigate(`${paths.app}/children/${student.id}`)
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: (err) => {
+      setErrors(fieldErrors(err))
+      setError(errorMessage(err, t.common.genericError))
+    },
   })
 
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setForm((prev) => ({ ...prev, [key]: e.target.value }))
+    if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' }))
+  }
+
+  const send = (requestAdmission: boolean) => {
+    const found: Record<string, string> = {}
+    if (!form.full_name.trim()) found.full_name = t.parent.nameRequired
+    if (requestAdmission && !form.requested_class) found.requested_class = t.parent.classRequired
+    setErrors(found)
+    setError(null)
+    if (Object.keys(found).length) return
+    create.mutate(requestAdmission)
+  }
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    setError(null)
-    create.mutate(true)
+    send(true)
   }
 
   return (
     <>
-      <PageHeader title="Add a child" subtitle="You can add a photo on the next screen." />
+      <PageHeader title={t.parent.addTitle} subtitle={t.parent.addSubtitle} back={{ to: `${paths.app}/children`, label: t.nav.children }} />
       <Card className="max-w-2xl">
-        <form onSubmit={submit} className="space-y-5">
+        <form onSubmit={submit} className="space-y-6" noValidate>
           <FormError message={error} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextInput label="Child's full name" value={form.full_name} onChange={set('full_name')} required autoFocus />
-            <TextInput label="Date of birth" type="date" value={form.date_of_birth} onChange={set('date_of_birth')} />
-            <Select label="Blood group" value={form.blood_group} onChange={set('blood_group')} placeholder="Not set" options={BLOOD_GROUPS.map((v) => ({ value: v, label: v }))} />
-            <Select label="Class applying for" value={form.requested_class} onChange={set('requested_class')} placeholder="Choose a class" options={CLASS_OPTIONS} />
+            <Input label={t.child.fullName} value={form.full_name} onChange={set('full_name')} error={errors.full_name} required autoFocus className="sm:col-span-2" />
+            <Input label={t.child.dob} type="date" value={form.date_of_birth} onChange={set('date_of_birth')} error={errors.date_of_birth} optionalLabel />
+            <Select label={t.child.bloodGroup} value={form.blood_group} onChange={set('blood_group')} placeholder={t.child.notSet} options={BLOOD_GROUPS.map((v) => ({ value: v, label: v }))} />
+            <Select
+              label={t.child.classApplying}
+              value={form.requested_class}
+              onChange={set('requested_class')}
+              placeholder={t.child.chooseClass}
+              options={CLASS_OPTIONS.map((o) => ({ value: o.value, label: gradeLabel(o.value) }))}
+              error={errors.requested_class}
+              hint={t.parent.draftHint}
+              className="sm:col-span-2"
+            />
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Button type="submit" busy={create.isPending && create.variables === true} disabled={!form.requested_class}>
-              Request admission
+          <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row">
+            <Button type="submit" size="lg" busy={create.isPending && create.variables === true} disabled={create.isPending}>
+              {t.child.requestAdmission}
             </Button>
-            <Button
-              variant="secondary"
-              busy={create.isPending && create.variables === false}
-              disabled={create.isPending || !form.full_name}
-              onClick={() => { setError(null); create.mutate(false) }}
-            >
-              Save as draft
+            <Button variant="secondary" size="lg" busy={create.isPending && create.variables === false} disabled={create.isPending} onClick={() => send(false)}>
+              {t.parent.saveDraft}
             </Button>
           </div>
-          {!form.requested_class && <p className="text-xs text-slate-500">Choose a class to request admission now, or save as a draft and decide later.</p>}
         </form>
       </Card>
     </>
