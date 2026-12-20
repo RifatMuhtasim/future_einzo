@@ -6,3 +6,6 @@ db.sqlite3
 # Secrets -- future_einzo_sys/.env.example is the committed template.
 .env
 future_einzo_sys/.env
+
+# Uploaded media
+future_einzo_sys/media/

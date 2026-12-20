@@ -4,14 +4,87 @@
     {
       "name": "future-einzo-backend",
       "runtimeExecutable": "backend/venv/bin/python",
-      "runtimeArgs": ["backend/future_einzo_sys/manage.py", "runserver", "0.0.0.0:8000"],
+      "runtimeArgs": [
+        "backend/future_einzo_sys/manage.py",
+        "runserver",
+        "0.0.0.0:8000"
+      ],
       "port": 8000
     },
     {
       "name": "future-einzo-frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend/future_einzo_app", "run", "dev", "--", "--port", "5173"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_app",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5173"
+      ],
       "port": 5173
+    },
+    {
+      "name": "future-einzo-portal",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_portal",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5174"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "future-einzo-portal-5100",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_portal",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5100",
+        "--strictPort"
+      ],
+      "port": 5100
+    },
+    {
+      "name": "future-einzo-portal-5101",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_portal",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5101",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5101
+    },
+    {
+      "name": "future-einzo-portal-5102",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_portal",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5102",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5102
     }
   ]
 }

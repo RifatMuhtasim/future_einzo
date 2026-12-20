@@ -35,10 +35,16 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
-/** Exchanges teacher credentials for a DRF auth token. */
-export async function login(username: string, password: string): Promise<string> {
-  const { data } = await apiClient.post<{ token: string }>('/api/auth/token/', {
-    username,
+/** Signs in to one school and stores the token. Login is always scoped to a
+ * school (its slug): the same email can exist at several schools. */
+export async function login(
+  school: string,
+  identifier: string,
+  password: string,
+): Promise<string> {
+  const { data } = await apiClient.post<{ token: string }>('/api/auth/login/', {
+    school,
+    identifier,
     password,
   })
   setAuthToken(data.token)

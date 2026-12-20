@@ -8,12 +8,34 @@ export interface SyncFields {
   isDeleted: boolean
 }
 
+export type BloodGroup = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-'
+
+export type RequestedClass =
+  | 'play'
+  | 'nursery'
+  | 'class_1'
+  | 'class_2'
+  | 'class_3'
+  | 'class_4'
+  | 'class_5'
+
+export type AdmissionStatus = 'draft' | 'requested' | 'accepted' | 'rejected'
+
 export interface Student extends SyncFields {
   fullName: string
   dateOfBirth?: string | null
   gradeLevel?: string
   school: number
-  teacher?: number | null
+  /** Account id (UUID) of the teacher. */
+  teacher?: string | null
+  /** Server-managed: set from the parent portal, read-only offline. */
+  photo?: string | null
+  bloodGroup?: BloodGroup | ''
+  /** Server-managed: the parent's Account id. */
+  parent?: string | null
+  requestedClass?: RequestedClass | ''
+  /** Server-managed: changed only by the admission workflow. */
+  admissionStatus?: AdmissionStatus
 }
 
 export interface Skill extends SyncFields {
