@@ -3,13 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Every page talks to the API first; open that connection while the JS downloads. -->
+    <link rel="preconnect" href="%VITE_API_BASE_URL%" crossorigin />
+    <meta name="theme-color" content="#135f58" />
     <meta name="description" content="Future Einzo school portal: admissions, student profiles and school news." />
+    <meta property="og:site_name" content="Future Einzo" />
+    <meta property="og:type" content="website" />
     <title>Future Einzo</title>
+    <style>
+      /* Shown until the app starts (React replaces #root), so a slow connection
+       * sees the page taking shape instead of a blank screen. */
+      .boot { min-height: 100vh; background: #fff; }
+      .boot-bar { height: 64px; border-bottom: 1px solid #e5e3dd; display: flex; align-items: center; padding: 0 16px; gap: 12px; }
+      .boot-hero { height: 360px; background: #eef6f4; }
+      .boot-line { height: 14px; border-radius: 7px; background: #e5e3dd; }
+      @media (prefers-reduced-motion: no-preference) { .boot-hero { animation: boot 1.4s ease-in-out infinite; } }
+      @keyframes boot { 50% { opacity: 0.6; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" aria-busy="true">
+        <div class="boot-bar">
+          <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#135f58" /><path d="M12 26l8-12 8 12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <div class="boot-line" style="width: 160px"></div>
+        </div>
+        <div class="boot-hero"></div>
+      </div>
+    </div>
     <noscript>This site needs JavaScript. Please enable it in your browser and reload.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
