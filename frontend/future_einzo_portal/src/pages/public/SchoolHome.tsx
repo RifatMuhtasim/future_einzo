@@ -77,7 +77,7 @@ export default function SchoolHome() {
                   {t.login}
                 </Link>
                 <Link to={paths.signup} className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800">
-                  {t.admit}
+                  {t.signUp}
                 </Link>
               </>
             )}

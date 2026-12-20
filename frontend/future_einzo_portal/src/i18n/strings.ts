@@ -4,7 +4,7 @@ export const LOCALE_STORAGE_KEY = 'future_einzo_portal_locale'
 
 export const STRINGS = {
   en: {
-    admit: 'Admit',
+    signUp: 'Sign-Up',
     login: 'Login',
     openPortal: 'Open portal',
     about: 'About us',
@@ -18,7 +18,7 @@ export const STRINGS = {
     welcome: 'Welcome',
   },
   bn: {
-    admit: 'ভর্তি',
+    signUp: 'সাইন-আপ',
     login: 'লগইন',
     openPortal: 'পোর্টাল খুলুন',
     about: 'আমাদের সম্পর্কে',
