@@ -4,15 +4,17 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { Avatar, Button } from '../components/ui'
 import { navFor } from '../nav'
+import { useTenantPaths } from '../tenant/useTenant'
 
 /** Shared by owner, admin and teacher. The nav comes from one role table, so
  * entries a role may not use are not rendered at all (not just disabled). */
 export default function StaffShell() {
   const { account, logout } = useAuth()
+  const paths = useTenantPaths()
   const [open, setOpen] = useState(false)
   if (!account) return null
   const items = navFor(account.role)
-  const base = `/${account.school.slug}/app`
+  const base = paths.app
 
   return (
     <div className="min-h-screen md:flex">

@@ -38,6 +38,53 @@
         "5174"
       ],
       "port": 5174
+    },
+    {
+      "name": "future-einzo-portal-5100",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_portal",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5100",
+        "--strictPort"
+      ],
+      "port": 5100
+    },
+    {
+      "name": "future-einzo-portal-5101",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_portal",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5101",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5101
+    },
+    {
+      "name": "future-einzo-portal-5102",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_portal",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5102",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5102
     }
   ]
 }

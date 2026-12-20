@@ -5,9 +5,9 @@ import { Link } from 'react-router-dom'
 import { errorMessage } from '../../api/client'
 import { parentsApi } from '../../api/endpoints'
 import type { ParentCreated } from '../../api/types'
-import { useAuth } from '../../auth/AuthContext'
 import { Button, Card, FormError, PageHeader, Select, TextInput } from '../../components/ui'
 import { BLOOD_GROUPS, CLASS_OPTIONS } from '../../nav'
+import { useTenantPaths } from '../../tenant/useTenant'
 
 interface ChildRow {
   full_name: string
@@ -22,7 +22,7 @@ const emptyChild = (): ChildRow => ({ full_name: '', date_of_birth: '', blood_gr
 /** For parents who cannot register themselves: create the parent and their
  * children together, then hand over the one-time password. */
 export default function AddParentPage() {
-  const { account } = useAuth()
+  const paths = useTenantPaths()
   const queryClient = useQueryClient()
   const [parent, setParent] = useState({ full_name: '', phone: '', email: '', password: '' })
   const [children, setChildren] = useState<ChildRow[]>([emptyChild()])
@@ -65,7 +65,7 @@ export default function AddParentPage() {
   const updateChild = (index: number, patch: Partial<ChildRow>) =>
     setChildren((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 
-  const base = `/${account?.school.slug}/app`
+  const base = paths.app
 
   if (created) {
     return (

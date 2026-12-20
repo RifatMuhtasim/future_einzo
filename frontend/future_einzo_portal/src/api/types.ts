@@ -93,6 +93,8 @@ export interface EditablePage {
   logo: string | null
   cover_photo: string | null
   content: PageContent
+  /** Addresses the school's portal is served at. Connected by the platform operator. */
+  domains: string[]
   updated_at: string
 }
 

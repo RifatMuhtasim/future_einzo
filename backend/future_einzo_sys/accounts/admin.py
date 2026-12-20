@@ -2,11 +2,18 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import Account, AccountToken, School, SchoolPage, User
+from .models import Account, AccountToken, School, SchoolDomain, SchoolPage, User
+
+
+class SchoolDomainInline(admin.TabularInline):
+    model = SchoolDomain
+    extra = 1
+    fields = ("domain", "is_active")
 
 
 @admin.register(School)
 class SchoolAdmin(admin.ModelAdmin):
+    inlines = [SchoolDomainInline]
     list_display = ("name", "slug", "mode", "is_commercial", "is_active")
     list_filter = ("mode", "is_commercial", "is_active")
     search_fields = ("name", "slug")
@@ -78,3 +85,10 @@ class AccountTokenAdmin(admin.ModelAdmin):
 @admin.register(SchoolPage)
 class SchoolPageAdmin(admin.ModelAdmin):
     list_display = ("school", "updated_at")
+
+
+@admin.register(SchoolDomain)
+class SchoolDomainAdmin(admin.ModelAdmin):
+    list_display = ("domain", "school", "is_active", "created_at")
+    list_filter = ("is_active", "school")
+    search_fields = ("domain", "school__name")

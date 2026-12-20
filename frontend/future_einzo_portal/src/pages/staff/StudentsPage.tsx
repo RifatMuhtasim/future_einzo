@@ -7,9 +7,11 @@ import { studentsApi } from '../../api/endpoints'
 import { useAuth } from '../../auth/AuthContext'
 import { Avatar, Card, EmptyState, ErrorState, LoadingState, PageHeader, Select, StatusChip, TextInput } from '../../components/ui'
 import { CLASS_OPTIONS, isManager } from '../../nav'
+import { useTenantPaths } from '../../tenant/useTenant'
 
 export default function StudentsPage() {
   const { account } = useAuth()
+  const paths = useTenantPaths()
   const [classFilter, setClassFilter] = useState('')
   const [search, setSearch] = useState('')
   const manager = account ? isManager(account.role) : false
@@ -19,7 +21,7 @@ export default function StudentsPage() {
   if (search.trim()) params.q = search.trim()
 
   const query = useQuery({ queryKey: ['students', params], queryFn: () => studentsApi.list(params) })
-  const base = `/${account?.school.slug}/app`
+  const base = paths.app
 
   return (
     <>

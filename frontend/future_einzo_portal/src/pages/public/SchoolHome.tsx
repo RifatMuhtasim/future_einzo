@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 
 import type { Locale, LocaleContent } from '../../api/types'
 import { useAuth } from '../../auth/AuthContext'
-import { homePath } from '../../auth/paths'
+import { useTenant, useTenantPaths } from '../../tenant/useTenant'
 import { Avatar, LoadingState } from '../../components/ui'
 import { LOCALE_STORAGE_KEY, STRINGS, initialLocale } from '../../i18n/strings'
 import { useSchoolPage } from './useSchoolPage'
@@ -22,7 +22,8 @@ function pick(content: Partial<Record<Locale, LocaleContent>>, locale: Locale): 
 }
 
 export default function SchoolHome() {
-  const { schoolSlug = '' } = useParams()
+  const { slug: schoolSlug } = useTenant()
+  const paths = useTenantPaths()
   const { account } = useAuth()
   const { data, isLoading, isError } = useSchoolPage(schoolSlug)
   const [locale, setLocale] = useState<Locale>(initialLocale)
@@ -65,15 +66,15 @@ export default function SchoolHome() {
           <nav className="flex items-center gap-2">
             <LanguageToggle locale={locale} onChange={changeLocale} />
             {signedInHere && account ? (
-              <Link to={homePath(account)} className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800">
+              <Link to={paths.landing(account)} className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800">
                 {t.openPortal}
               </Link>
             ) : (
               <>
-                <Link to={`/${schoolSlug}/login`} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100">
+                <Link to={paths.login} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100">
                   {t.login}
                 </Link>
-                <Link to={`/${schoolSlug}/signup`} className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800">
+                <Link to={paths.signup} className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800">
                   {t.admit}
                 </Link>
               </>

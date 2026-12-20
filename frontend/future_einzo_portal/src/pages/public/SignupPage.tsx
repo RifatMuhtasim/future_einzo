@@ -1,20 +1,21 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 
 import { errorMessage } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
-import { homePath } from '../../auth/paths'
+import { useTenant, useTenantPaths } from '../../tenant/useTenant'
 import { Button, FormError, TextInput } from '../../components/ui'
 import AuthLayout from './AuthLayout'
 
 export default function SignupPage() {
-  const { schoolSlug = '' } = useParams()
+  const { slug: schoolSlug } = useTenant()
+  const paths = useTenantPaths()
   const { account, signup } = useAuth()
   const [form, setForm] = useState({ full_name: '', email: '', phone: '', password: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  if (account && account.school.slug === schoolSlug) return <Navigate to={homePath(account)} replace />
+  if (account && account.school.slug === schoolSlug) return <Navigate to={paths.landing(account)} replace />
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [key]: e.target.value }))
@@ -69,7 +70,7 @@ export default function SignupPage() {
         </Button>
         <p className="text-center text-sm text-slate-600">
           Already registered?{' '}
-          <Link to={`/${schoolSlug}/login`} className="font-medium text-brand-700 underline">
+          <Link to={paths.login} className="font-medium text-brand-700 underline">
             Sign in
           </Link>
         </p>

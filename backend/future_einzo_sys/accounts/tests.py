@@ -1,3 +1,4 @@
+import io
 from unittest import mock
 
 from django.db import IntegrityError, transaction
@@ -5,7 +6,7 @@ from django.test import TestCase
 from rest_framework.test import APITestCase
 from rest_framework.throttling import ScopedRateThrottle
 
-from .models import Account, AccountToken, School, SchoolPage
+from .models import Account, AccountToken, School, SchoolDomain, SchoolPage
 from .modes import SCHOOL_MODE_FEATURES, SchoolMode, school_feature
 from .testing import PASSWORD, login_as, make_account, make_school, reset_throttles
 
@@ -498,3 +499,204 @@ class AdminSiteTests(TestCase):
         account = Account.objects.get(phone="01712345678")
         self.assertTrue(account.check_password("Admin-made-pw-1"))
         self.assertIsNone(account.email)
+
+
+class DomainNormalizationTests(TestCase):
+    def test_reduces_what_people_type_to_a_bare_host(self):
+        from .domains import normalize_domain
+        cases = {
+            "www.idealschool.com": "www.idealschool.com",
+            "https://WWW.IdealSchool.com/about?x=1": "www.idealschool.com",
+            "  idealschool.com.  ": "idealschool.com",
+            "http://idealschool.com:80/": "idealschool.com",
+            "localhost:5100": "localhost:5100",
+            "http://localhost:5101/app": "localhost:5101",
+        }
+        for raw, expected in cases.items():
+            self.assertEqual(normalize_domain(raw), expected, raw)
+
+    def test_rejects_things_that_are_not_a_host(self):
+        from django.core.exceptions import ValidationError
+        from .domains import normalize_domain
+        for raw in ("", "   ", "not a domain", "user@evil.com", "a..b.com", "-bad.com", "[::1]", "ex ample.com", "x" * 300):
+            with self.assertRaises(ValidationError, msg=raw):
+                normalize_domain(raw)
+
+
+class SchoolDomainTests(APITestCase):
+    def setUp(self):
+        reset_throttles()
+        self.a = make_school("ideal", name="Ideal School")
+        self.b = make_school("bright", name="Bright School")
+        self.c = make_school("green", name="Green School")
+        SchoolDomain.objects.create(school=self.a, domain="www.idealschool.com")
+        SchoolDomain.objects.create(school=self.a, domain="localhost:5100")
+        SchoolDomain.objects.create(school=self.b, domain="localhost:5101")
+
+    def resolve(self, host, key="host"):
+        return self.client.get("/api/public/resolve-domain/", {key: host})
+
+    # --- storage --------------------------------------------------------
+    def test_domain_is_normalised_on_save_and_unique_across_schools(self):
+        row = SchoolDomain.objects.create(school=self.c, domain="HTTPS://Green.Example.org/")
+        self.assertEqual(row.domain, "green.example.org")
+        with self.assertRaises(Exception):
+            SchoolDomain.objects.create(school=self.b, domain="green.example.org")
+
+    def test_www_twin_may_not_belong_to_a_different_school(self):
+        from django.core.exceptions import ValidationError
+        clash = SchoolDomain(school=self.b, domain="idealschool.com")  # twin of A's www.
+        with self.assertRaises(ValidationError):
+            clash.full_clean()
+        SchoolDomain(school=self.a, domain="idealschool.com").full_clean()  # same school is fine
+
+    # --- resolving ------------------------------------------------------
+    def test_each_port_resolves_to_its_own_school(self):
+        self.assertEqual(self.resolve("localhost:5100").data["school"]["slug"], "ideal")
+        self.assertEqual(self.resolve("localhost:5101").data["school"]["slug"], "bright")
+
+    def test_unregistered_port_and_unknown_host_are_404(self):
+        for host in ("localhost:5102", "localhost", "evil.com", "", "not a host"):
+            self.assertEqual(self.resolve(host).status_code, 404, host)
+
+    def test_apex_and_www_reach_the_same_school_whichever_was_registered(self):
+        self.assertEqual(self.resolve("idealschool.com").data["school"]["slug"], "ideal")
+        self.assertEqual(self.resolve("WWW.IDEALSCHOOL.COM").data["school"]["slug"], "ideal")
+        SchoolDomain.objects.create(school=self.c, domain="greenschool.org")
+        self.assertEqual(self.resolve("www.greenschool.org").data["school"]["slug"], "green")
+
+    def test_inactive_domain_or_school_does_not_resolve(self):
+        SchoolDomain.objects.filter(domain="localhost:5101").update(is_active=False)
+        self.assertEqual(self.resolve("localhost:5101").status_code, 404)
+        School.objects.filter(pk=self.a.pk).update(is_active=False)
+        self.assertEqual(self.resolve("localhost:5100").status_code, 404)
+
+    def test_resolver_is_public_and_exposes_only_public_fields(self):
+        response = self.resolve("localhost:5100")  # no credentials set
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data["school"]), {"id", "name", "slug", "mode"})
+
+    def test_domain_param_works_for_on_demand_tls_checks(self):
+        self.assertEqual(self.resolve("www.idealschool.com", key="domain").status_code, 200)
+        self.assertEqual(self.resolve("unregistered.com", key="domain").status_code, 404)
+
+    def test_the_page_editor_lists_the_schools_active_domains_read_only(self):
+        owner = make_account(self.a, "owner")
+        login_as(self.client, owner)
+        body = self.client.get("/api/admin/school-page/").data
+        self.assertEqual(sorted(body["domains"]), ["localhost:5100", "www.idealschool.com"])
+        self.client.patch("/api/admin/school-page/", {"domains": ["evil.com"]}, format="json")
+        self.assertEqual(SchoolDomain.objects.filter(domain="evil.com").count(), 0)
+
+    # --- CORS -----------------------------------------------------------
+    def test_registered_school_domains_are_allowed_origins_and_others_are_not(self):
+        url = "/api/public/schools/ideal/page/"
+        ok = self.client.get(url, HTTP_ORIGIN="https://www.idealschool.com")
+        self.assertEqual(ok.headers.get("Access-Control-Allow-Origin"), "https://www.idealschool.com")
+        dev = self.client.get(url, HTTP_ORIGIN="http://localhost:5101")
+        self.assertEqual(dev.headers.get("Access-Control-Allow-Origin"), "http://localhost:5101")
+        bad = self.client.get(url, HTTP_ORIGIN="https://evil.example")
+        self.assertNotIn("Access-Control-Allow-Origin", bad.headers)
+        unregistered_port = self.client.get(url, HTTP_ORIGIN="http://localhost:5102")
+        self.assertNotIn("Access-Control-Allow-Origin", unregistered_port.headers)
+
+    def test_preflight_from_a_school_domain_succeeds(self):
+        response = self.client.options(
+            "/api/auth/login/", HTTP_ORIGIN="http://localhost:5100",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization,content-type",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Access-Control-Allow-Origin"], "http://localhost:5100")
+
+    # --- sign-in is bound to the domain it happens on -------------------
+    def _login(self, school_slug, origin=None, identifier="p@example.com"):
+        extra = {"HTTP_ORIGIN": origin} if origin else {}
+        return self.client.post(
+            "/api/auth/login/", {"school": school_slug, "identifier": identifier, "password": PASSWORD},
+            format="json", **extra,
+        )
+
+    def test_a_school_domain_can_only_sign_in_to_its_own_school(self):
+        make_account(self.a, "parent", email="p@example.com")
+        make_account(self.b, "parent", email="p@example.com")
+        self.assertEqual(self._login("ideal", origin="http://localhost:5100").status_code, 200)
+        wrong = self._login("bright", origin="http://localhost:5100")  # A's page, B's slug
+        self.assertEqual(wrong.status_code, 400)
+        self.assertNotIn("token", wrong.data)
+
+    def test_signup_on_a_school_domain_is_bound_to_that_school_too(self):
+        body = {"school": "bright", "full_name": "X", "email": "x@example.com", "password": PASSWORD}
+        response = self.client.post("/api/auth/signup/", body, format="json", HTTP_ORIGIN="http://localhost:5100")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Account.objects.filter(email="x@example.com").exists())
+
+    def test_unregistered_origins_and_non_browser_clients_are_not_restricted(self):
+        make_account(self.a, "parent", email="p@example.com")
+        self.assertEqual(self._login("ideal").status_code, 200)  # no Origin header
+        self.assertEqual(self._login("ideal", origin="http://localhost:5174").status_code, 200)  # shared host
+
+
+class SeedDemoTests(TestCase):
+    def test_seed_registers_one_dev_port_per_school_and_is_repeatable(self):
+        from django.core.management import call_command
+        from django.test import override_settings
+        with override_settings(DEBUG=True):
+            call_command("seed_demo", stdout=io.StringIO())
+            call_command("seed_demo", stdout=io.StringIO())  # idempotent
+        domains = dict(SchoolDomain.objects.values_list("domain", "school__slug"))
+        self.assertEqual(
+            domains,
+            {"localhost:5100": "sunrise-kg", "localhost:5101": "camp-light", "localhost:5102": "green-valley"},
+        )
+
+
+class DynamicCorsForSchoolDomainsTests(APITestCase):
+    """Any domain in the database is allowed; nothing is listed in settings."""
+
+    ORIGINS = {
+        "ideal": ["www.idealschool.com"],
+        "sunrise-kg": ["www.sunrise-kg.com"],
+        "abcd": ["www.abcd.com"],
+    }
+
+    def setUp(self):
+        reset_throttles()
+        for slug, domains in self.ORIGINS.items():
+            school = make_school(slug)
+            for domain in domains:
+                SchoolDomain.objects.create(school=school, domain=domain)
+
+    def allowed(self, origin, path="/api/public/schools/ideal/page/"):
+        return self.client.get(path, HTTP_ORIGIN=origin).headers.get("Access-Control-Allow-Origin")
+
+    def test_every_registered_domain_is_allowed_over_https_and_http_and_apex(self):
+        for domains in self.ORIGINS.values():
+            for domain in domains:
+                apex = domain[4:]
+                for origin in (f"https://{domain}", f"http://{domain}", f"https://{apex}"):
+                    self.assertEqual(self.allowed(origin), origin, origin)
+
+    def test_preflight_allows_the_methods_and_headers_the_portal_uses(self):
+        for method in ("POST", "PATCH", "PUT", "DELETE"):
+            response = self.client.options(
+                "/api/portal/students/", HTTP_ORIGIN="https://www.sunrise-kg.com",
+                HTTP_ACCESS_CONTROL_REQUEST_METHOD=method,
+                HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization,content-type",
+            )
+            self.assertEqual(response.status_code, 200, method)
+            self.assertEqual(response.headers["Access-Control-Allow-Origin"], "https://www.sunrise-kg.com")
+            self.assertIn(method, response.headers["Access-Control-Allow-Methods"])
+            self.assertIn("authorization", response.headers["Access-Control-Allow-Headers"].lower())
+
+    def test_a_domain_added_later_works_at_once_without_a_restart_or_settings_change(self):
+        origin = "https://www.newschool.com"
+        self.assertIsNone(self.allowed(origin))
+        SchoolDomain.objects.create(school=School.objects.get(slug="abcd"), domain="www.newschool.com")
+        self.assertEqual(self.allowed(origin), origin)
+
+    def test_unlisted_lookalikes_and_deactivated_domains_are_still_refused(self):
+        for origin in ("https://www.idealschool.com.evil.com", "https://evil-idealschool.com", "https://sub.abcd.com"):
+            self.assertIsNone(self.allowed(origin), origin)
+        SchoolDomain.objects.filter(domain="www.abcd.com").update(is_active=False)
+        self.assertIsNone(self.allowed("https://www.abcd.com"))

@@ -102,11 +102,16 @@ class SchoolPageSerializer(serializers.ModelSerializer):
 
     logo = serializers.ImageField(required=False, allow_null=True)
     cover_photo = serializers.ImageField(required=False, allow_null=True)
+    # Read-only: domains are connected by the platform operator, not self-served.
+    domains = serializers.SerializerMethodField()
 
     class Meta:
         model = SchoolPage
-        fields = ["logo", "cover_photo", "content", "updated_at"]
-        read_only_fields = ["updated_at"]
+        fields = ["logo", "cover_photo", "content", "domains", "updated_at"]
+        read_only_fields = ["updated_at", "domains"]
+
+    def get_domains(self, page):
+        return list(page.school.domains.filter(is_active=True).values_list("domain", flat=True))
 
     def validate_content(self, value):
         errors = content_errors(value)

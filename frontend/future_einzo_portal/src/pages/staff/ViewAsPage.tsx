@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/AuthContext'
 import StudentProfileEditor from '../../components/StudentProfileEditor'
 import { ErrorState, LoadingState } from '../../components/ui'
 import { isManager } from '../../nav'
+import { useTenantPaths } from '../../tenant/useTenant'
 
 type Mode = 'parent' | 'student'
 
@@ -25,6 +26,7 @@ export default function ViewAsPage() {
 
 function ViewAs({ studentId, mode }: { studentId: string; mode: Mode }) {
   const { account } = useAuth()
+  const paths = useTenantPaths()
   const start = useMutation({ mutationFn: () => impersonationApi.start(studentId, mode) })
   const { mutate } = start
   const started = useRef(false)
@@ -36,7 +38,7 @@ function ViewAs({ studentId, mode }: { studentId: string; mode: Mode }) {
     mutate()
   }, [mutate])
 
-  const back = `/${account?.school.slug}/app/students/${studentId}`
+  const back = `${paths.app}/students/${studentId}`
 
   if (start.isPending || start.isIdle) return <LoadingState label="Opening profile…" />
   if (start.isError) {

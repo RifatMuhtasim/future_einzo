@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 
 import { Avatar, Card, LoadingState } from '../../components/ui'
+import { useTenant, useTenantPaths } from '../../tenant/useTenant'
 import { useSchoolPage } from './useSchoolPage'
 
 /** Frame shared by login and signup. It names the school the visitor is
  * signing in to, because credentials only ever work for that one school. */
 export default function AuthLayout({ title, children }: { title: string; children: ReactNode }) {
-  const { schoolSlug = '' } = useParams()
+  const { slug: schoolSlug, byDomain } = useTenant()
+  const paths = useTenantPaths()
   const { data, isLoading, isError } = useSchoolPage(schoolSlug)
 
   if (isLoading) return <LoadingState />
@@ -16,16 +18,18 @@ export default function AuthLayout({ title, children }: { title: string; childre
       <main className="mx-auto max-w-md px-6 py-24 text-center">
         <h1 className="text-2xl font-semibold">School not found</h1>
         <p className="mt-2 text-slate-600">Check the web address, or ask your school for the correct link.</p>
-        <Link to="/" className="mt-6 inline-block text-sm font-medium text-brand-700 underline">
-          Find your school
-        </Link>
+        {!byDomain && (
+          <Link to="/" className="mt-6 inline-block text-sm font-medium text-brand-700 underline">
+            Find your school
+          </Link>
+        )}
       </main>
     )
   }
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <Link to={`/${schoolSlug}`} className="mb-6 flex items-center justify-center gap-3">
+      <Link to={paths.home} className="mb-6 flex items-center justify-center gap-3">
         {data.logo ? (
           <img src={data.logo} alt="" className="h-12 w-12 rounded-lg object-cover" />
         ) : (

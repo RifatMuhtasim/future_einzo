@@ -6,6 +6,7 @@ from .views import (
     MeView,
     ParentListCreateView,
     PublicSchoolPageView,
+    ResolveDomainView,
     SchoolPageEditView,
     SignupView,
 )
@@ -17,5 +18,6 @@ urlpatterns = [
     path("auth/me/", MeView.as_view(), name="auth-me"),
     path("admin/parents/", ParentListCreateView.as_view(), name="admin-parents"),
     path("admin/school-page/", SchoolPageEditView.as_view(), name="admin-school-page"),
+    path("public/resolve-domain/", ResolveDomainView.as_view(), name="resolve-domain"),
     path("public/schools/<slug:slug>/page/", PublicSchoolPageView.as_view(), name="public-school-page"),
 ]

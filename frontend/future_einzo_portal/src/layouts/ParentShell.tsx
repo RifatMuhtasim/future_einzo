@@ -5,15 +5,17 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { studentsApi } from '../api/endpoints'
 import { useAuth } from '../auth/AuthContext'
 import { Avatar, Button, StatusChip } from '../components/ui'
+import { useTenantPaths } from '../tenant/useTenant'
 
 /** The parent's own, deliberately different shell: warm colours, and the
  * sidebar is their children, each linking straight to that child's profile. */
 export default function ParentShell() {
   const { account, logout } = useAuth()
+  const paths = useTenantPaths()
   const [open, setOpen] = useState(false)
   const children = useQuery({ queryKey: ['students', 'mine'], queryFn: () => studentsApi.list(), enabled: !!account })
   if (!account) return null
-  const base = `/${account.school.slug}/app`
+  const base = paths.app
   const link = ({ isActive }: { isActive: boolean }) =>
     `block rounded-xl px-3 py-2 text-sm ${isActive ? 'bg-white font-semibold shadow-sm ring-1 ring-warm-600/30' : 'hover:bg-warm-100'}`
 

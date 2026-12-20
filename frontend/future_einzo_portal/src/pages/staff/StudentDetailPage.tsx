@@ -4,11 +4,13 @@ import { useAuth } from '../../auth/AuthContext'
 import StudentProfileEditor from '../../components/StudentProfileEditor'
 import { PageHeader } from '../../components/ui'
 import { isManager } from '../../nav'
+import { useTenantPaths } from '../../tenant/useTenant'
 
 export default function StudentDetailPage() {
   const { studentId = '' } = useParams()
   const { account } = useAuth()
-  const base = `/${account?.school.slug}/app`
+  const paths = useTenantPaths()
+  const base = paths.app
 
   return (
     <>

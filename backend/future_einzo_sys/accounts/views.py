@@ -12,6 +12,7 @@ from students.serializers import StudentPortalSerializer
 from students.services import create_student_for_parent
 
 from .backends import TenantBackend
+from .domains import school_for_host, school_for_origin
 from .models import Account, AccountToken, Role, School, SchoolPage
 from .permissions import IsManager
 from .serializers import (
@@ -21,6 +22,7 @@ from .serializers import (
     ParentCreateSerializer,
     PublicSchoolPageSerializer,
     SchoolPageSerializer,
+    SchoolSummarySerializer,
     SignupSerializer,
 )
 
@@ -39,6 +41,19 @@ def _token_payload(request, account):
     }
 
 
+def _require_matching_domain(request, school):
+    """A sign-in page served on one school's domain may only sign in to that
+    school. The check uses the browser's Origin header, so it also stops a page
+    on school A's domain from being repurposed to probe school B's accounts.
+    Non-browser clients and unregistered origins (e.g. the shared portal host)
+    are not restricted."""
+    origin_school = school_for_origin(request)
+    if origin_school is not None and (school is None or origin_school.pk != school.pk):
+        raise serializers.ValidationError(
+            {"school": "This page belongs to a different school."}
+        )
+
+
 class SignupView(APIView):
     """Parent self-signup, scoped to the school whose page the visitor is on."""
 
@@ -51,6 +66,7 @@ class SignupView(APIView):
         serializer = SignupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        _require_matching_domain(request, data["school"])
         try:
             with transaction.atomic():
                 account = Account.objects.create_account(
@@ -79,6 +95,7 @@ class LoginView(APIView):
         data = serializer.validated_data
 
         school = School.objects.filter(slug=data["school"], is_active=True).first()
+        _require_matching_domain(request, school)
         account = TenantBackend().authenticate(school, data["identifier"], data["password"])
         if account is None:
             # One message for unknown school, unknown identifier and wrong
@@ -197,3 +214,26 @@ class SchoolPageEditView(generics.RetrieveUpdateAPIView):
     def update(self, request, *args, **kwargs):
         kwargs["partial"] = True  # PUT and PATCH both only touch what was sent
         return super().update(request, *args, **kwargs)
+
+
+class ResolveDomainView(APIView):
+    """Which school is served at this address?
+
+    The portal calls this on load with its own host (`window.location.host`)
+    to learn its school. Also doubles as the "ask" endpoint for on-demand TLS
+    (Caddy sends `?domain=`), so certificates are only issued for registered
+    domains. Public by design; it exposes only what the school's own public
+    page already shows.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public"
+
+    def get(self, request):
+        host = request.query_params.get("host") or request.query_params.get("domain") or ""
+        school = school_for_host(host)
+        if school is None:
+            return Response({"detail": "No school is served at this address."}, status=404)
+        return Response({"school": SchoolSummarySerializer(school).data})

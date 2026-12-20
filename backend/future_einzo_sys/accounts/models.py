@@ -10,6 +10,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from .domains import host_variants, normalize_domain
 from .identifiers import normalize_email, normalize_phone
 from .modes import SchoolMode
 from .uploads import account_photo_path, school_cover_path, school_logo_path
@@ -32,6 +33,40 @@ class School(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SchoolDomain(models.Model):
+    """An address a school's portal is served at: www.idealschool.com in
+    production, localhost:5100 in development. Operator-managed (Django admin)
+    on purpose: if tenants could claim any domain themselves, one could
+    register another organisation's name before they do."""
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="domains")
+    # host[:port], normalised; unique across all schools so a host maps to one.
+    domain = models.CharField(max_length=253, unique=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["domain"]
+
+    def __str__(self):
+        return self.domain
+
+    def clean(self):
+        self.domain = normalize_domain(self.domain)
+        # idealschool.com and www.idealschool.com are served as one site, so they
+        # may not belong to two different schools.
+        twin = host_variants(self.domain)[1]
+        clash = SchoolDomain.objects.filter(domain=twin).exclude(school_id=self.school_id).first()
+        if clash is not None:
+            raise ValidationError(
+                {"domain": f"{twin} is already used by another school, and it is the same site."}
+            )
+
+    def save(self, *args, **kwargs):
+        self.domain = normalize_domain(self.domain)
+        super().save(*args, **kwargs)
 
 
 class SchoolPage(models.Model):

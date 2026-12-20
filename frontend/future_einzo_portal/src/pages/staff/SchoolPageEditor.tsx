@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { errorMessage } from '../../api/client'
 import { pageApi } from '../../api/endpoints'
 import type { EditablePage, Locale, LocaleContent, PageContent } from '../../api/types'
-import { useAuth } from '../../auth/AuthContext'
 import { Button, Card, ErrorState, FormError, LoadingState, PageHeader, TextArea, TextInput } from '../../components/ui'
+import { useTenantPaths } from '../../tenant/useTenant'
 
 const LOCALES: { value: Locale; label: string }[] = [
   { value: 'bn', label: 'বাংলা (Bangla)' },
@@ -23,7 +23,7 @@ export default function SchoolPageEditor() {
 }
 
 function Editor({ page }: { page: EditablePage }) {
-  const { account } = useAuth()
+  const paths = useTenantPaths()
   const queryClient = useQueryClient()
   const [content, setContent] = useState<PageContent>(page.content)
   const [logo, setLogo] = useState<File | null>(null)
@@ -67,13 +67,28 @@ function Editor({ page }: { page: EditablePage }) {
         title="School page"
         subtitle="What visitors see on your public page, in both languages."
         actions={
-          <a href={`/${account?.school.slug}`} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100">
+          <a href={paths.home} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100">
             Open public page
           </a>
         }
       />
       <form onSubmit={submit} className="max-w-3xl space-y-6">
         <FormError message={error} />
+
+        <Card>
+          <h2 className="text-sm font-semibold">Your web addresses</h2>
+          {page.domains.length ? (
+            <ul className="mt-2 space-y-1 text-sm">
+              {page.domains.map((domain) => (
+                <li key={domain} className="font-mono text-slate-700">{domain}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm text-slate-600">
+              No own address is connected yet. To use your school's own domain (for example www.yourschool.com), contact the platform team.
+            </p>
+          )}
+        </Card>
 
         <Card className="grid gap-6 sm:grid-cols-2">
           <ImagePicker key={`logo-${pickerKey}`} label="Logo" current={page.logo} file={logo} onPick={(file) => { setLogo(file); setSaved(false) }} />

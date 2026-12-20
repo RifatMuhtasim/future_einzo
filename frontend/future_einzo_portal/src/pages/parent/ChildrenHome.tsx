@@ -5,11 +5,13 @@ import { errorMessage } from '../../api/client'
 import { studentsApi } from '../../api/endpoints'
 import { useAuth } from '../../auth/AuthContext'
 import { Avatar, Card, EmptyState, ErrorState, LoadingState, PageHeader, StatusChip } from '../../components/ui'
+import { useTenantPaths } from '../../tenant/useTenant'
 
 export default function ChildrenHome() {
   const { account } = useAuth()
+  const paths = useTenantPaths()
   const query = useQuery({ queryKey: ['students', 'mine'], queryFn: () => studentsApi.list() })
-  const base = `/${account?.school.slug}/app/children`
+  const base = `${paths.app}/children`
 
   return (
     <>

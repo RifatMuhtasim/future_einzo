@@ -2,7 +2,6 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 
 import { useAuth } from './auth/AuthContext'
 import { RequireRole, RequireSession } from './auth/guards'
-import { homePath } from './auth/paths'
 import AppShell from './layouts/AppShell'
 import ProfilePage from './pages/ProfilePage'
 import AddChildPage from './pages/parent/AddChildPage'
@@ -12,6 +11,8 @@ import FindSchool from './pages/public/FindSchool'
 import LoginPage from './pages/public/LoginPage'
 import SchoolHome from './pages/public/SchoolHome'
 import SignupPage from './pages/public/SignupPage'
+import { useTenantPaths } from './tenant/useTenant'
+import { DomainTenant, HostGate, PathTenant } from './tenant/TenantResolver'
 import AddParentPage from './pages/staff/AddParentPage'
 import AdmissionQueuePage from './pages/staff/AdmissionQueuePage'
 import SchoolPageEditor from './pages/staff/SchoolPageEditor'
@@ -21,18 +22,20 @@ import ViewAsPage from './pages/staff/ViewAsPage'
 
 function AppHome() {
   const { account } = useAuth()
-  return account ? <Navigate to={homePath(account)} replace /> : null
+  const paths = useTenantPaths()
+  return account ? <Navigate to={paths.landing(account)} replace /> : null
 }
 
-export default function App() {
+/** The pages of one school. Paths are relative, so the same tree is mounted
+ * at "/" when the school owns the domain and at "/:schoolSlug" on the shared host. */
+function SchoolRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<FindSchool />} />
-      <Route path="/:schoolSlug" element={<SchoolHome />} />
-      <Route path="/:schoolSlug/login" element={<LoginPage />} />
-      <Route path="/:schoolSlug/signup" element={<SignupPage />} />
+      <Route index element={<SchoolHome />} />
+      <Route path="login" element={<LoginPage />} />
+      <Route path="signup" element={<SignupPage />} />
 
-      <Route path="/:schoolSlug/app" element={<RequireSession />}>
+      <Route path="app" element={<RequireSession />}>
         <Route element={<AppShell />}>
           <Route index element={<AppHome />} />
 
@@ -61,7 +64,36 @@ export default function App() {
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to="." replace />} />
     </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <HostGate>
+      {(hostSchool) =>
+        hostSchool ? (
+          // www.idealschool.com (or localhost:5100 in development): the address
+          // itself says which school this is, so there is no slug in the URL.
+          <DomainTenant slug={hostSchool.slug}>
+            <SchoolRoutes />
+          </DomainTenant>
+        ) : (
+          // Shared portal host: the school is the first path segment.
+          <Routes>
+            <Route path="/" element={<FindSchool />} />
+            <Route
+              path="/:schoolSlug/*"
+              element={
+                <PathTenant>
+                  <SchoolRoutes />
+                </PathTenant>
+              }
+            />
+          </Routes>
+        )
+      }
+    </HostGate>
   )
 }

@@ -89,6 +89,16 @@ Portal identities are `accounts.Account` rows (UUID pk, `school`, `role` owner/a
 
 Every portal endpoint checks the role (`accounts/permissions.py`: `HasRole`, `IsManager`, `IsStaff`) **and** scopes its queryset to `request.user.school_id`, so another school's record is a 404. Admin-style endpoints take the school from the caller, never from the URL or body.
 
+## School domains (host-based tenancy)
+
+Each school's portal runs on its own address: `www.idealschool.com` in production, `localhost:5100` / `5101` / `5102` in development (same build, different port; **the port is part of the host**). `accounts.SchoolDomain` (`domain` = normalised `host[:port]`, globally unique, `is_active`) maps an address to a school; `accounts/domains.py` holds `normalize_domain`, `school_for_host` (exact match first, then the `www.`/apex twin) and `school_for_origin`. Domains are **operator-managed in Django admin** (inline on School) and not self-served, so a tenant cannot claim another organisation's name. `idealschool.com` and `www.idealschool.com` count as one site and cannot belong to two schools.
+
+- `GET /api/public/resolve-domain/?host=` returns the school (404 if none). The portal calls it once on load with `window.location.host`. It also works as `?domain=` for a reverse proxy's on-demand-TLS "ask" check (Caddy), so certificates are only issued for registered domains.
+- **CORS is dynamic**: `accounts/cors.py` is connected to django-cors-headers' `check_request_enabled` signal in `AccountsConfig.ready`, so any active school domain is an allowed origin. `DJANGO_CORS_ALLOWED_ORIGINS` is only for the shared portal host and the offline app.
+- **Sign-in is bound to the domain it happens on**: login/signup read the `Origin` header, and a page served on school A's domain cannot sign in to or sign up at school B (400). Unregistered origins and non-browser clients are not restricted.
+- Portal: `HostGate` resolves the host. A registered host runs the school at root paths (`/login`, `/app/...`; `TenantProvider` base `''`); an unregistered host (the shared portal, `localhost:5174`) keeps `/:schoolSlug/...`. All links come from `useTenantPaths()` in `src/tenant/useTenant.ts`; never build `/${slug}/...` by hand. Sessions are per origin (localStorage), so schools on different domains never share a login.
+- Dev: `seed_demo` registers `localhost:5100/5101/5102` for the three demo schools. `npm run dev:schools` starts the portal on all three ports (`--bypass-lock` is needed because Vite allows one dev server per project by default). Production needs the SPA served for any registered host and DNS/TLS per domain; `DJANGO_ALLOWED_HOSTS` is for the API host only.
+
 ## Portal domain (not offline, not sync-registered)
 
 - `students.Student` is still a `SyncableModel`, now with `photo` (ImageField), `blood_group`, `parent`, `requested_class`, `admission_status`. Offline sync reads but never writes `photo`, `parent` and `admission_status`; the portal workflow owns them. New students default to `accepted` (a teacher adding a student offline enrols them); the parent endpoints set `draft`/`requested`.
@@ -99,7 +109,7 @@ Every portal endpoint checks the role (`accounts/permissions.py`: `HasRole`, `Is
 
 ## Portal frontend
 
-`frontend/future_einzo_portal/` is a plain always-online app: no PWA, Dexie or Capacitor. The school comes from the route (`/:schoolSlug`, `/:schoolSlug/login`, `/:schoolSlug/app/...`); a session for school A counts as signed out at school B. `src/nav.ts` is the single role->menu table: entries a role may not use are not rendered, and `RequireRole` blocks the URL too (the API enforces it regardless). Staff share `StaffShell`; parents get `ParentShell`. `VITE_API_BASE_URL` is required and `api/client.ts` throws if it is unset.
+`frontend/future_einzo_portal/` is a plain always-online app: no PWA, Dexie or Capacitor. The school comes from the address it is served on (see School domains), or on the shared host from the route (`/:schoolSlug`, `/:schoolSlug/login`, `/:schoolSlug/app/...`); a session for school A counts as signed out at school B. `src/nav.ts` is the single role->menu table: entries a role may not use are not rendered, and `RequireRole` blocks the URL too (the API enforces it regardless). Staff share `StaffShell`; parents get `ParentShell`. `VITE_API_BASE_URL` is required and `api/client.ts` throws if it is unset.
 
 ## Frontend sync engine
 

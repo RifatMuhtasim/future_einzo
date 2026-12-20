@@ -4,12 +4,12 @@ import { useNavigate } from 'react-router-dom'
 
 import { errorMessage } from '../../api/client'
 import { studentsApi } from '../../api/endpoints'
-import { useAuth } from '../../auth/AuthContext'
 import { Button, Card, FormError, PageHeader, Select, TextInput } from '../../components/ui'
 import { BLOOD_GROUPS, CLASS_OPTIONS } from '../../nav'
+import { useTenantPaths } from '../../tenant/useTenant'
 
 export default function AddChildPage() {
-  const { account } = useAuth()
+  const paths = useTenantPaths()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [form, setForm] = useState({ full_name: '', date_of_birth: '', blood_group: '', requested_class: '' })
@@ -26,7 +26,7 @@ export default function AddChildPage() {
       }),
     onSuccess: (student) => {
       queryClient.invalidateQueries({ queryKey: ['students'] })
-      navigate(`/${account?.school.slug}/app/children/${student.id}`)
+      navigate(`${paths.app}/children/${student.id}`)
     },
     onError: (err) => setError(errorMessage(err)),
   })
