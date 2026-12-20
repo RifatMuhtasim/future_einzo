@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "future-einzo-backend",
+      "runtimeExecutable": "backend/venv/bin/python",
+      "runtimeArgs": ["backend/future_einzo_sys/manage.py", "runserver", "0.0.0.0:8000"],
+      "port": 8000
+    },
+    {
+      "name": "future-einzo-frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "frontend/future_einzo_app", "run", "dev", "--", "--port", "5173"],
+      "port": 5173
+    }
+  ]
+}
