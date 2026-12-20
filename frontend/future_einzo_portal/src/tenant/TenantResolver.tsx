@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom'
 import type { ReactNode } from 'react'
 
 import { ErrorState, LoadingState } from '../components/ui'
+import { useI18n } from '../i18n/I18nContext'
 import { TenantProvider } from './TenantContext'
 import { useHostSchool } from './useHostSchool'
 
@@ -9,11 +10,12 @@ import { useHostSchool } from './useHostSchool'
  * identified, then hands `school | null` to its children. */
 export function HostGate({ children }: { children: (school: { slug: string } | null) => ReactNode }) {
   const query = useHostSchool()
-  if (query.isLoading) return <LoadingState label="Loading…" />
+  const { t } = useI18n()
+  if (query.isLoading) return <LoadingState label={t.common.loading} />
   if (query.isError) {
     return (
       <div className="mx-auto max-w-md px-4 py-16">
-        <ErrorState message="We could not reach the server. Check your connection and try again." onRetry={() => query.refetch()} />
+        <ErrorState message={t.common.networkError} onRetry={() => query.refetch()} />
       </div>
     )
   }

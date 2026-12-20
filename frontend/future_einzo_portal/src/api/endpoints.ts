@@ -8,6 +8,7 @@ import type {
   PageContent,
   ParentCreated,
   PublicPage,
+  SchoolPhoto,
   SchoolSummary,
   Student,
 } from './types'
@@ -72,4 +73,18 @@ export const pageApi = {
     if (body.cover_photo) form.append('cover_photo', body.cover_photo)
     return apiClient.patch<EditablePage>('/api/admin/school-page/', form).then((r) => r.data)
   },
+}
+
+export const galleryApi = {
+  list: () => apiClient.get<SchoolPhoto[]>('/api/admin/school-page/photos/').then((r) => r.data),
+  upload: (image: File, captions: { caption_bn?: string; caption_en?: string } = {}) => {
+    const form = new FormData()
+    form.append('image', image)
+    if (captions.caption_bn) form.append('caption_bn', captions.caption_bn)
+    if (captions.caption_en) form.append('caption_en', captions.caption_en)
+    return apiClient.post<SchoolPhoto>('/api/admin/school-page/photos/', form).then((r) => r.data)
+  },
+  update: (id: string, body: Partial<Pick<SchoolPhoto, 'caption_bn' | 'caption_en' | 'position'>>) =>
+    apiClient.patch<SchoolPhoto>(`/api/admin/school-page/photos/${id}/`, body).then((r) => r.data),
+  remove: (id: string) => apiClient.delete(`/api/admin/school-page/photos/${id}/`),
 }

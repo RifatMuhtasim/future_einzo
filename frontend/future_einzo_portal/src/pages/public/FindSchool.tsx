@@ -1,9 +1,12 @@
 import axios from 'axios'
 import { useState, type FormEvent } from 'react'
+import { Check, School } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { pageApi } from '../../api/endpoints'
-import { Button, Card, FormError, TextInput } from '../../components/ui'
+import { Button, FormError, Input, LanguageSwitch } from '../../components/ui'
+import { useSeo } from '../../hooks/useSeo'
+import { useI18n } from '../../i18n/I18nContext'
 
 /** The portal root on the shared host. Every account belongs to one school, so
  * the way in is that school's own address; this form is for people who only
@@ -12,9 +15,11 @@ import { Button, Card, FormError, TextInput } from '../../components/ui'
  * its page here under /<name>. */
 export default function FindSchool() {
   const navigate = useNavigate()
+  const { t, locale } = useI18n()
   const [slug, setSlug] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useSeo({ title: `Future Einzo · ${t.find.title}`, description: t.find.subtitle, locale })
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -31,7 +36,7 @@ export default function FindSchool() {
       }
     } catch (err) {
       if (axios.isAxiosError(err) && err.response?.status === 404) {
-        setError('We could not find a school with that name. Check the spelling, or ask your school for its link.')
+        setError(t.find.notFound)
         setBusy(false)
         return
       }
@@ -43,25 +48,53 @@ export default function FindSchool() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
-      <h1 className="mb-1 text-center text-2xl font-semibold">Future Einzo</h1>
-      <p className="mb-6 text-center text-sm text-slate-600">Open your school's page to sign in or apply.</p>
-      <Card>
-        <form onSubmit={submit} className="space-y-4">
-          <FormError message={error} />
-          <TextInput
-            label="School address name"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            hint="For example: sunrise-kg"
-            required
-            autoFocus
-          />
-          <Button type="submit" busy={busy} className="w-full">
-            Go to school
-          </Button>
-        </form>
-      </Card>
-    </main>
+    <div className="relative isolate min-h-screen overflow-hidden bg-canvas">
+      <div aria-hidden className="absolute -top-40 -right-32 -z-10 h-[28rem] w-[28rem] rounded-full bg-brand-100 blur-3xl" />
+      <div aria-hidden className="absolute -bottom-40 -left-32 -z-10 h-96 w-96 rounded-full bg-sun-100 blur-3xl" />
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5 sm:px-6">
+        <span className="flex items-center gap-2 text-lg font-bold text-ink">
+          <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white">
+            <School size={20} />
+          </span>
+          Future Einzo
+        </span>
+        <LanguageSwitch />
+      </header>
+      <main id="main" className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:py-20">
+        <div>
+          <h1 className="text-4xl font-bold tracking-tight text-balance sm:text-5xl">{t.find.title}</h1>
+          <p className="mt-4 text-lg text-ink-muted">{t.find.subtitle}</p>
+          <ul className="mt-8 hidden space-y-3 lg:block">
+            {[t.find.point1, t.find.point2, t.find.point3].map((point) => (
+              <li key={point} className="flex items-center gap-3 text-ink">
+                <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-accent">
+                  <Check size={14} strokeWidth={3} />
+                </span>
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="rounded-2xl border border-line bg-surface p-6 shadow-md sm:p-8">
+          <form onSubmit={submit} className="space-y-5">
+            <FormError message={error} />
+            <Input
+              label={t.find.label}
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              hint={t.find.hint}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              autoFocus
+            />
+            <Button type="submit" busy={busy} block size="lg">
+              {t.find.go}
+            </Button>
+          </form>
+        </div>
+      </main>
+    </div>
   )
 }
