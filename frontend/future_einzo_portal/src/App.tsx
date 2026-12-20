@@ -10,6 +10,7 @@ import ChildrenHome from './pages/parent/ChildrenHome'
 import FindSchool from './pages/public/FindSchool'
 import LoginPage from './pages/public/LoginPage'
 import SchoolHome from './pages/public/SchoolHome'
+import NotFound from './pages/public/NotFound'
 import SignupPage from './pages/public/SignupPage'
 import { useTenantPaths } from './tenant/useTenant'
 import { DomainTenant, HostGate, PathTenant } from './tenant/TenantResolver'
@@ -64,7 +65,7 @@ function SchoolRoutes() {
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to="." replace />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   )
 }

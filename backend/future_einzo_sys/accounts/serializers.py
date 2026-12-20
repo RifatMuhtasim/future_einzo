@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from students.serializers import StudentInputSerializer
 
+from .domains import primary_domain
 from .identifiers import normalize_email, normalize_phone
 from .models import Account, School, SchoolPage
 from .page_content import content_errors
@@ -138,6 +139,9 @@ class PublicSchoolPageSerializer(serializers.Serializer):
                 "mode": school.mode,
                 "address": school.address,
             },
+            # Lets the shared-host school search send visitors to the school's own
+            # address (www.idealschool.com, or localhost:5100 in development).
+            "domain": primary_domain(school),
             "logo": url(page.logo) if page else None,
             "cover_photo": url(page.cover_photo) if page else None,
             "content": page.content if page else {},

@@ -84,6 +84,8 @@ export type PageContent = Partial<Record<Locale, LocaleContent>>
 
 export interface PublicPage {
   school: { name: string; slug: string; mode: string; address: string }
+  /** The school's own address (e.g. www.idealschool.com or localhost:5100), if one is connected. */
+  domain: string | null
   logo: string | null
   cover_photo: string | null
   content: PageContent

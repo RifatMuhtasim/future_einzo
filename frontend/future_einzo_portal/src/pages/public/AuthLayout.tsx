@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 
 import { Avatar, Card, LoadingState } from '../../components/ui'
 import { useTenant, useTenantPaths } from '../../tenant/useTenant'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { useSchoolPage } from './useSchoolPage'
 
 /** Frame shared by login and signup. It names the school the visitor is
@@ -11,6 +12,7 @@ export default function AuthLayout({ title, children }: { title: string; childre
   const { slug: schoolSlug, byDomain } = useTenant()
   const paths = useTenantPaths()
   const { data, isLoading, isError } = useSchoolPage(schoolSlug)
+  useDocumentTitle(data ? `${title} · ${data.school.name}` : null)
 
   if (isLoading) return <LoadingState />
   if (isError || !data) {

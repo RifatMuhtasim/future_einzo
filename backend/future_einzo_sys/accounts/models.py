@@ -10,7 +10,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from .domains import host_variants, normalize_domain
+from .domains import host_variants, normalize_domain, reserved_hosts
 from .identifiers import normalize_email, normalize_phone
 from .modes import SchoolMode
 from .uploads import account_photo_path, school_cover_path, school_logo_path
@@ -53,8 +53,15 @@ class SchoolDomain(models.Model):
     def __str__(self):
         return self.domain
 
+    def _check_not_reserved(self):
+        if any(variant in reserved_hosts() for variant in host_variants(self.domain)):
+            raise ValidationError(
+                {"domain": "This address belongs to the platform itself and cannot be a school's domain."}
+            )
+
     def clean(self):
         self.domain = normalize_domain(self.domain)
+        self._check_not_reserved()
         # idealschool.com and www.idealschool.com are served as one site, so they
         # may not belong to two different schools.
         twin = host_variants(self.domain)[1]
@@ -66,6 +73,7 @@ class SchoolDomain(models.Model):
 
     def save(self, *args, **kwargs):
         self.domain = normalize_domain(self.domain)
+        self._check_not_reserved()  # also enforced outside admin forms (shell, scripts)
         super().save(*args, **kwargs)
 
 

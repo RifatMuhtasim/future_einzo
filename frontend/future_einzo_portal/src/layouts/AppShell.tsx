@@ -1,4 +1,5 @@
 import { useAuth } from '../auth/AuthContext'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import ParentShell from './ParentShell'
 import StaffShell from './StaffShell'
 
@@ -6,6 +7,7 @@ import StaffShell from './StaffShell'
  * else shares the staff shell. */
 export default function AppShell() {
   const { account } = useAuth()
+  useDocumentTitle(account ? `${account.school.name} · Portal` : null)
   if (!account) return null
   return account.role === 'parent' ? <ParentShell /> : <StaffShell />
 }

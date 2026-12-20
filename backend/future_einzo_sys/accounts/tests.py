@@ -310,7 +310,7 @@ class SchoolPageTests(APITestCase):
 
     def test_public_page_exposes_nothing_internal(self):
         body = self.public("alpha").data
-        self.assertEqual(set(body), {"school", "logo", "cover_photo", "content"})
+        self.assertEqual(set(body), {"school", "domain", "logo", "cover_photo", "content"})
         self.assertEqual(set(body["school"]), {"name", "slug", "mode", "address"})
 
     def test_unknown_and_inactive_schools_are_404(self):
@@ -590,7 +590,7 @@ class SchoolDomainTests(APITestCase):
 
     # --- CORS -----------------------------------------------------------
     def test_registered_school_domains_are_allowed_origins_and_others_are_not(self):
-        url = "/api/public/schools/ideal/page/"
+        url = "/api/auth/me/"  # not one of the open public lookups
         ok = self.client.get(url, HTTP_ORIGIN="https://www.idealschool.com")
         self.assertEqual(ok.headers.get("Access-Control-Allow-Origin"), "https://www.idealschool.com")
         dev = self.client.get(url, HTTP_ORIGIN="http://localhost:5101")
@@ -667,7 +667,7 @@ class DynamicCorsForSchoolDomainsTests(APITestCase):
             for domain in domains:
                 SchoolDomain.objects.create(school=school, domain=domain)
 
-    def allowed(self, origin, path="/api/public/schools/ideal/page/"):
+    def allowed(self, origin, path="/api/auth/me/"):  # a closed endpoint: only registered origins pass
         return self.client.get(path, HTTP_ORIGIN=origin).headers.get("Access-Control-Allow-Origin")
 
     def test_every_registered_domain_is_allowed_over_https_and_http_and_apex(self):
@@ -700,3 +700,140 @@ class DynamicCorsForSchoolDomainsTests(APITestCase):
             self.assertIsNone(self.allowed(origin), origin)
         SchoolDomain.objects.filter(domain="www.abcd.com").update(is_active=False)
         self.assertIsNone(self.allowed("https://www.abcd.com"))
+
+
+class UnregisteredOriginFallbackTests(APITestCase):
+    """An address with no school must still get a clean 404 (so the portal can
+    show its school search), without opening the rest of the API."""
+
+    ORIGIN = "https://www.not-attached-yet.com"
+
+    def setUp(self):
+        reset_throttles()
+        self.school = make_school("ideal")
+        SchoolDomain.objects.create(school=self.school, domain="www.idealschool.com")
+
+    def test_the_resolve_lookup_answers_unregistered_origins_with_a_readable_404(self):
+        response = self.client.get("/api/public/resolve-domain/", {"host": "www.not-attached-yet.com"}, HTTP_ORIGIN=self.ORIGIN)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), self.ORIGIN)
+
+    def test_the_public_school_page_is_readable_from_the_search_flow(self):
+        response = self.client.get("/api/public/schools/ideal/page/", HTTP_ORIGIN=self.ORIGIN)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), self.ORIGIN)
+
+    def test_everything_else_stays_closed_to_unregistered_origins(self):
+        for method, path in (
+            ("post", "/api/auth/login/"), ("post", "/api/auth/signup/"),
+            ("get", "/api/auth/me/"), ("get", "/api/portal/students/"),
+            ("get", "/api/admissions/"), ("get", "/api/admin/school-page/"),
+        ):
+            response = getattr(self.client, method)(path, HTTP_ORIGIN=self.ORIGIN)
+            self.assertNotIn("Access-Control-Allow-Origin", response.headers, path)
+
+    def test_the_open_lookups_do_not_allow_writes(self):
+        response = self.client.options(
+            "/api/public/resolve-domain/", HTTP_ORIGIN=self.ORIGIN, HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+        )
+        # The preflight is answered, but the resolve view only implements GET.
+        self.assertEqual(self.client.post("/api/public/resolve-domain/", {}, HTTP_ORIGIN=self.ORIGIN).status_code, 405)
+        self.assertIn(response.status_code, (200, 204))
+
+
+class PublicPageDomainTests(APITestCase):
+    def setUp(self):
+        reset_throttles()
+        self.school = make_school("ideal")
+
+    def domain(self):
+        return self.client.get("/api/public/schools/ideal/page/").data["domain"]
+
+    def test_no_domain_attached_means_none(self):
+        self.assertIsNone(self.domain())
+
+    def test_the_first_connected_active_domain_is_the_primary_one(self):
+        SchoolDomain.objects.create(school=self.school, domain="localhost:5100")
+        SchoolDomain.objects.create(school=self.school, domain="www.idealschool.com")
+        self.assertEqual(self.domain(), "localhost:5100")
+        SchoolDomain.objects.filter(domain="localhost:5100").update(is_active=False)
+        self.assertEqual(self.domain(), "www.idealschool.com")
+
+    def test_another_schools_domain_is_never_returned(self):
+        SchoolDomain.objects.create(school=make_school("bright"), domain="www.bright.com")
+        self.assertIsNone(self.domain())
+
+
+class ReservedDomainTests(TestCase):
+    """The platform's own hosts can never be claimed as a school's domain."""
+
+    def setUp(self):
+        self.school = make_school("ideal")
+
+    def test_the_shared_portal_host_cannot_be_a_school_domain(self):
+        from django.core.exceptions import ValidationError
+        from django.test import override_settings
+        with override_settings(CORS_ALLOWED_ORIGINS=["https://portal.example.com"], ALLOWED_HOSTS=["api.example.com"]):
+            for host in ("portal.example.com", "https://Portal.Example.com/", "api.example.com", "www.portal.example.com"):
+                with self.assertRaises(ValidationError, msg=host):
+                    SchoolDomain.objects.create(school=self.school, domain=host)
+            with self.assertRaises(ValidationError):
+                SchoolDomain(school=self.school, domain="portal.example.com").full_clean()
+            SchoolDomain.objects.create(school=self.school, domain="www.idealschool.com")  # unrelated: fine
+        self.assertEqual(self.school.domains.count(), 1)
+
+
+class HealthEndpointTests(TestCase):
+    def test_health_is_public_and_reports_ok(self):
+        response = self.client.get("/api/health/")
+        self.assertEqual((response.status_code, response.json()), (200, {"status": "ok"}))
+
+    def test_health_reports_unavailable_when_the_database_is_down(self):
+        with mock.patch("config.views.connection.cursor", side_effect=Exception("db down")):
+            response = self.client.get("/api/health/")
+        self.assertEqual((response.status_code, response.json()), (503, {"status": "unavailable"}))
+
+
+class CrossSchoolSignInLoggingTests(APITestCase):
+    def test_a_refused_cross_school_sign_in_is_logged_for_operators(self):
+        reset_throttles()
+        a = make_school("ideal")
+        make_school("bright")
+        SchoolDomain.objects.create(school=a, domain="localhost:5100")
+        with self.assertLogs("future_einzo.security", level="WARNING") as logs:
+            self.client.post(
+                "/api/auth/login/", {"school": "bright", "identifier": "x@example.com", "password": "x"},
+                format="json", HTTP_ORIGIN="http://localhost:5100",
+            )
+        self.assertIn("localhost:5100", logs.output[0])
+        self.assertIn("bright", logs.output[0])
+
+
+class HttpsRedirectExemptionTests(TestCase):
+    """The reverse proxy asks "may I issue a certificate for this domain?" and
+    the load balancer probes health over plain HTTP. A redirect to https would
+    make the first a "no" (no school domain would ever get a certificate)."""
+
+    def setUp(self):
+        from django.test import override_settings
+        school = make_school("ideal")
+        SchoolDomain.objects.create(school=school, domain="www.idealschool.com")
+        override = override_settings(
+            SECURE_SSL_REDIRECT=True,
+            SECURE_REDIRECT_EXEMPT=[r"^api/public/resolve-domain/$", r"^api/health/$"],
+        )
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def test_certificate_check_gets_a_real_answer_not_a_redirect(self):
+        known = self.client.get("/api/public/resolve-domain/", {"domain": "www.idealschool.com"})
+        unknown = self.client.get("/api/public/resolve-domain/", {"domain": "attacker.example"})
+        self.assertEqual((known.status_code, unknown.status_code), (200, 404))
+
+    def test_health_probe_is_not_redirected(self):
+        self.assertEqual(self.client.get("/api/health/").status_code, 200)
+
+    def test_everything_else_is_still_forced_to_https(self):
+        response = self.client.get("/api/auth/me/")
+        self.assertEqual(response.status_code, 301)
+        self.assertTrue(response["Location"].startswith("https://"))

@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { useTenant, useTenantPaths } from '../../tenant/useTenant'
 import { Avatar, LoadingState } from '../../components/ui'
 import { LOCALE_STORAGE_KEY, STRINGS, initialLocale } from '../../i18n/strings'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { useSchoolPage } from './useSchoolPage'
 
 /** Picks the visitor's language, falling back to the other one per field so a
@@ -28,6 +29,7 @@ export default function SchoolHome() {
   const { data, isLoading, isError } = useSchoolPage(schoolSlug)
   const [locale, setLocale] = useState<Locale>(initialLocale)
   const t = STRINGS[locale]
+  useDocumentTitle(data?.school.name)
 
   const changeLocale = (next: Locale) => {
     localStorage.setItem(LOCALE_STORAGE_KEY, next)

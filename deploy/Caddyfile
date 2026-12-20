@@ -1,0 +1,70 @@
+# Reverse proxy for Future Einzo. One portal build serves EVERY school domain.
+#
+# Replace the three placeholders:
+#   api.example.com     the API's own host   (DJANGO_ALLOWED_HOSTS)
+#   portal.example.com  the shared portal    (DJANGO_CORS_ALLOWED_ORIGINS; school search lives here)
+#   /srv/future-einzo   where you copied the built portal (frontend/future_einzo_portal/dist)
+#
+# NOT TESTED against a live Caddy: validate with `caddy validate` and read
+# deploy/README.md before going live.
+
+{
+	# Before issuing a certificate for an unknown domain, Caddy asks the backend.
+	# 200 = a school has this domain, anything else = refuse. This is what stops
+	# strangers pointing random domains at the server to burn certificate quota.
+	# Needs "127.0.0.1" in DJANGO_ALLOWED_HOSTS (Caddy sends Host: 127.0.0.1:8000).
+	on_demand_tls {
+		ask http://127.0.0.1:8000/api/public/resolve-domain/
+		interval 2m
+		burst 5
+	}
+}
+
+(portal) {
+	root * /srv/future-einzo/portal
+	encode zstd gzip
+
+	# Single-page app: unknown paths fall back to index.html (React Router).
+	try_files {path} /index.html
+	file_server
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# Report-only first: watch the browser console on a real school domain,
+		# then rename to Content-Security-Policy to enforce.
+		Content-Security-Policy-Report-Only "default-src 'self'; img-src 'self' data: blob: https://api.example.com; connect-src 'self' https://api.example.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+	# Hashed build files never change; index.html must always be re-checked.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@shell not path /assets/*
+	header @shell Cache-Control "no-cache"
+}
+
+# The API. Also serves uploaded photos until you move them to object storage.
+api.example.com {
+	encode zstd gzip
+	handle_path /media/* {
+		root * /srv/future-einzo/media
+		file_server
+	}
+	reverse_proxy 127.0.0.1:8000
+}
+
+# The shared portal (school search). Normal automatic certificate.
+portal.example.com {
+	import portal
+}
+
+# Every school's own domain (www.idealschool.com, www.abcd.com, ...), with a
+# certificate issued on first visit if, and only if, the backend says it is
+# registered. Add the domain in Django admin FIRST, then point DNS at this server.
+https:// {
+	tls {
+		on_demand
+	}
+	import portal
+}

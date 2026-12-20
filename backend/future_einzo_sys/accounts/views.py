@@ -1,3 +1,5 @@
+import logging
+
 from django.db import IntegrityError, transaction
 from django.utils.crypto import get_random_string
 from django.shortcuts import get_object_or_404
@@ -30,6 +32,9 @@ from .serializers import (
 _PASSWORD_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
+security_log = logging.getLogger("future_einzo.security")
+
+
 def _token_payload(request, account):
     key, token = AccountToken.issue(account)
     return {
@@ -49,6 +54,10 @@ def _require_matching_domain(request, school):
     are not restricted."""
     origin_school = school_for_origin(request)
     if origin_school is not None and (school is None or origin_school.pk != school.pk):
+        security_log.warning(
+            "Sign-in refused: page on %s (school %s) targeted another school (%s).",
+            request.META.get("HTTP_ORIGIN", "?"), origin_school.slug, getattr(school, "slug", "unknown"),
+        )
         raise serializers.ValidationError(
             {"school": "This page belongs to a different school."}
         )
