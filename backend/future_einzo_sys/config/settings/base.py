@@ -30,7 +30,6 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
-    "rest_framework.authtoken",
     "accounts",
     "students",
     "sheets",
@@ -83,6 +82,14 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+# User uploads (student photos, school logo/cover). Served by Django only in
+# dev; in production the web server or object storage serves MEDIA_ROOT.
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
+# Larger request bodies are refused before an upload is buffered in memory.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
+MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "accounts.User"
@@ -95,9 +102,14 @@ CORS_ALLOWED_ORIGINS = [
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.TokenAuthentication",
+        "accounts.authentication.AccountTokenAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "auth": "20/min",
+        "signup": "10/min",
+        "public": "120/min",
+    },
 }

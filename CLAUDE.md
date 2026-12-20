@@ -11,8 +11,9 @@ Future Einzo is a paper-first, AI-powered learning system for young children in 
 ## Repository layout
 
 ```
-backend/future_einzo_sys/   Django + DRF API (the sync server)
-frontend/future_einzo_app/  Vite + React + TS PWA, wrapped by Capacitor for Android
+backend/future_einzo_sys/   Django + DRF API (sync server + portal API)
+frontend/future_einzo_app/  Vite + React + TS offline PWA for teachers, wrapped by Capacitor for Android
+frontend/future_einzo_portal/  Vite + React + TS always-online portal (parents, admins, teachers, owners, public school pages)
 docs/                       Research and policy documents
 ```
 
@@ -39,7 +40,9 @@ npm run lint     # oxlint
 
 There is no frontend test runner configured.
 
-Both servers are also defined in `.claude/launch.json` as `future-einzo-backend` and `future-einzo-frontend`.
+The portal is the same from `frontend/future_einzo_portal/` (`npm run dev` on http://localhost:5174, same `build`/`lint`). For local data, `python manage.py seed_demo` (DEBUG only) creates two schools with one account per role; `python manage.py create_account` makes a real first owner.
+
+The three servers are defined in `.claude/launch.json` as `future-einzo-backend`, `future-einzo-frontend` and `future-einzo-portal`.
 
 Android build (needs a JDK and the Android SDK, neither installed by default here):
 
@@ -76,7 +79,27 @@ A `rejected` record stays in the client outbox on purpose, so a record whose for
 
 **Pull** (`GET /sync/pull?since=<ISO-8601>`) returns everything with `updated_at > since` across all registered models, soft-deleted rows included, plus a `server_time` the client stores as its next `since`. `server_time` is read *before* the queries run so a record saved mid-request is picked up next time rather than skipped.
 
-**Known gap:** pull is unscoped — any authenticated teacher receives every record from every school. Accepted for now at scaffolding stage; it must be scoped by school/teacher before real or multi-school data is loaded.
+**Tenant scoping.** Every registry entry in `sync/registry.py` is a `SyncEntry(model, serializer, scope, tenant_writable)`. `scope` is the ORM path to the owning school (`"school"` for Student, `"student__school"` for Answer/Report, `None` for shared content). Pull filters by `request.user.school_id`; push looks existing records up *inside* the caller's school (another school's id is rejected, never overwritten), rejects a create or move into a different school, and rejects ids that already exist elsewhere. **Skill and ActivitySheet are shared curriculum**: every school pulls them, and school accounts cannot push them (`tenant_writable=False`) because one teacher's write would change every school's content. Parents cannot use sync at all (staff roles only). Each invariant has a test in `sync/tests.py` (`SyncTenantScopingTests`).
+
+## Tenancy and identity
+
+A tenant is an `accounts.School` (`slug`, `mode`, `is_commercial`, `is_active`). Mode-specific behaviour lives only in `accounts/modes.py` (`SCHOOL_MODE_FEATURES` + `school_feature()`); adding a mode is one `SchoolMode` choice and one dict entry, and views must never test `school.mode` directly. `is_commercial` is carried but billing is not wired.
+
+Portal identities are `accounts.Account` rows (UUID pk, `school`, `role` owner/admin/teacher/parent, email, phone), **not** django-auth users: the same email or phone may exist at many schools but only once per school, enforced by DB `UniqueConstraint`s on `(school, email)` and `(school, phone)` (values are normalised first: lowercase email, digits-only phone). `accounts.User` remains `AUTH_USER_MODEL` for platform operators who use Django admin only. Login is always `(school slug, identifier, password)` through `accounts/backends.py`; tokens are `AccountToken` rows (SHA-256 stored, 30-day expiry) accepted via the same `Authorization: Token <key>` header by `AccountTokenAuthentication`. Login and signup are throttled and return one generic error.
+
+Every portal endpoint checks the role (`accounts/permissions.py`: `HasRole`, `IsManager`, `IsStaff`) **and** scopes its queryset to `request.user.school_id`, so another school's record is a 404. Admin-style endpoints take the school from the caller, never from the URL or body.
+
+## Portal domain (not offline, not sync-registered)
+
+- `students.Student` is still a `SyncableModel`, now with `photo` (ImageField), `blood_group`, `parent`, `requested_class`, `admission_status`. Offline sync reads but never writes `photo`, `parent` and `admission_status`; the portal workflow owns them. New students default to `accepted` (a teacher adding a student offline enrols them); the parent endpoints set `draft`/`requested`.
+- `AdmissionRequest` keeps an auditable row per decision (`decided_by`, `decided_at`, `notes`); only one `pending` request per student (partial unique constraint). `students/services.py` holds the rules (`request_admission`, `decide_admission`); a second decision gets 409.
+- `ImpersonationLog` is the append-only record of staff using "view as parent/student". It does not swap role or token; the server logs each view, staff only reach their own school's students.
+- `accounts.SchoolPage` holds the public bilingual page (`logo`, `cover_photo`, `content` JSON keyed by locale, validated in `accounts/page_content.py`). `GET /api/public/schools/<slug>/page/` is unauthenticated and read-only; editing is owner/admin at `/api/admin/school-page/`.
+- Uploads go to `MEDIA_ROOT` (5 MB cap, verified as real images by Pillow); Django serves them only when `DEBUG`.
+
+## Portal frontend
+
+`frontend/future_einzo_portal/` is a plain always-online app: no PWA, Dexie or Capacitor. The school comes from the route (`/:schoolSlug`, `/:schoolSlug/login`, `/:schoolSlug/app/...`); a session for school A counts as signed out at school B. `src/nav.ts` is the single role->menu table: entries a role may not use are not rendered, and `RequireRole` blocks the URL too (the API enforces it regardless). Staff share `StaffShell`; parents get `ParentShell`. `VITE_API_BASE_URL` is required and `api/client.ts` throws if it is unset.
 
 ## Frontend sync engine
 
@@ -86,9 +109,9 @@ A `rejected` record stays in the client outbox on purpose, so a record whose for
 
 `queueChange()` and `queueDelete()` write to Dexie **first**, then enqueue to the outbox. That ordering is what makes the app usable offline — the edit is visible immediately and reaches the server whenever the device next connects.
 
-`isDeleted` is deliberately **not** a Dexie index: IndexedDB rejects booleans as keys, so `.where('isDeleted')` throws `DataError`. Filter on it instead. (`updatedAt` holds an ISO-8601 string, which does sort correctly as a key.) The schema is at version 2 for this reason; changing indexes requires a new `db.version(n).stores({...})` block.
+`isDeleted` is deliberately **not** a Dexie index: IndexedDB rejects booleans as keys, so `.where('isDeleted')` throws `DataError`. Filter on it instead. (`updatedAt` holds an ISO-8601 string, which does sort correctly as a key.) Version 2 exists for this reason, and changing indexes requires a new `db.version(n).stores({...})` block rather than editing an old one.
 
-Auth is DRF `TokenAuthentication`: `login()` in `src/api/client.ts` exchanges credentials at `/api/auth/token/` and an interceptor attaches `Token <key>`. There is no login UI yet — sync will 401 until a token is in `localStorage`.
+Auth is the tenant-scoped token: `login(school, identifier, password)` in `src/api/client.ts` posts to `/api/auth/login/` and an interceptor attaches `Token <key>`. There is no login UI in this app yet — sync will 401 until a token is in `localStorage`. The casing converters live in `src/sync/casing.ts` (dependency-free so they can be checked in Node). The Dexie schema is at version 3 (students gain `parent`, `requestedClass`, `admissionStatus` indexes).
 
 ## Verifying changes
 

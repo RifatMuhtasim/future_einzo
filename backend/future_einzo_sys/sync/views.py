@@ -1,14 +1,16 @@
 from datetime import timezone as dt_timezone
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .registry import SYNC_REGISTRY
+from accounts.permissions import IsStaff
+
+from .registry import SYNC_REGISTRY, school_id_from_validated, scoped_queryset
 
 
 def parse_sync_timestamp(raw):
@@ -19,7 +21,8 @@ def parse_sync_timestamp(raw):
     parsed; naive values are assumed to be UTC so they stay comparable with the
     aware timestamps the database returns.
     """
-    if not raw:
+    # Clients send arbitrary JSON; only a string can be a timestamp.
+    if not raw or not isinstance(raw, str):
         return None
     try:
         parsed = parse_datetime(raw)
@@ -40,7 +43,8 @@ class SyncPushView(APIView):
         {"changes": [{"model": "Student", "data": {...}}, ...]}
     """
 
-    permission_classes = [IsAuthenticated]
+    # Staff only: parents have no business reading or writing classroom data.
+    permission_classes = [IsStaff]
 
     def post(self, request):
         payload = request.data
@@ -57,10 +61,10 @@ class SyncPushView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        results = [self._apply_change(change) for change in changes]
+        results = [self._apply_change(request, change) for change in changes]
         return Response({"results": results}, status=status.HTTP_200_OK)
 
-    def _apply_change(self, change):
+    def _apply_change(self, request, change):
         if not isinstance(change, dict):
             return self._rejected(None, None, "Each change must be an object.")
 
@@ -69,22 +73,40 @@ class SyncPushView(APIView):
         if not isinstance(data, dict):
             return self._rejected(model_name, None, "Change is missing a 'data' object.")
 
-        registry_entry = SYNC_REGISTRY.get(model_name)
-        if registry_entry is None:
+        entry = SYNC_REGISTRY.get(model_name)
+        if entry is None:
             return self._rejected(
                 model_name, data.get("id"), f"Unknown syncable model '{model_name}'."
             )
 
-        model, serializer_class = registry_entry
+        model, serializer_class = entry.model, entry.serializer
+        school_id = request.user.school_id
+
+        if not entry.tenant_writable:
+            return self._rejected(
+                model_name,
+                data.get("id"),
+                f"{model_name} is shared content and cannot be changed by a school account.",
+            )
+
         record_id = data.get("id")
         if not record_id:
             return self._rejected(model_name, None, "Missing id.")
 
         try:
-            instance = model.objects.filter(pk=record_id).first()
-        except (ValueError, ValidationError, model.DoesNotExist):
+            # Looked up inside the caller's school only: another school's id is
+            # indistinguishable from a missing one, so it can never be updated.
+            instance = scoped_queryset(entry, school_id).filter(pk=record_id).first()
+            taken_elsewhere = (
+                instance is None and model.objects.filter(pk=record_id).exists()
+            )
+        except (ValueError, ValidationError, DjangoValidationError, model.DoesNotExist):
             # A malformed UUID reaches the database as an invalid lookup value.
             return self._rejected(model_name, str(record_id), "Malformed id.")
+
+        if taken_elsewhere:
+            # Without this a create would collide with the other school's row.
+            return self._rejected(model_name, str(record_id), "Id is not available.")
 
         incoming_updated_at = parse_sync_timestamp(data.get("updated_at"))
 
@@ -109,6 +131,13 @@ class SyncPushView(APIView):
             # One bad record must not discard the rest of an offline client's
             # batch, so report it per record instead of failing the request.
             return self._rejected(model_name, str(record_id), serializer.errors)
+
+        # A record may not be created in, or moved to, another school.
+        target_school = school_id_from_validated(entry, serializer.validated_data)
+        if target_school is not None and target_school != school_id:
+            return self._rejected(
+                model_name, str(record_id), "Record belongs to a different school."
+            )
 
         saved = serializer.save()
         return {
@@ -135,7 +164,7 @@ class SyncPullView(APIView):
     GET /sync/pull?since=<ISO-8601 timestamp>
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsStaff]
 
     def get(self, request):
         since_param = request.query_params.get("since")
@@ -151,10 +180,14 @@ class SyncPullView(APIView):
         server_time = timezone.now()
         changes = {}
 
-        for model_name, (model, serializer_class) in SYNC_REGISTRY.items():
-            queryset = model.objects.all()
+        for model_name, entry in SYNC_REGISTRY.items():
+            # Only this school's rows (plus shared curriculum): the unscoped
+            # `objects.all()` that used to be here leaked every tenant's data.
+            queryset = scoped_queryset(entry, request.user.school_id)
             if since is not None:
                 queryset = queryset.filter(updated_at__gt=since)
-            changes[model_name] = serializer_class(queryset, many=True).data
+            changes[model_name] = entry.serializer(
+                queryset, many=True, context={"request": request}
+            ).data
 
         return Response({"server_time": server_time, "changes": changes}, status=status.HTTP_200_OK)

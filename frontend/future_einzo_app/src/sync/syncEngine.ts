@@ -2,6 +2,7 @@ import type { Table } from 'dexie'
 
 import { apiClient } from '../api/client'
 import { db, type SyncModelName } from '../db'
+import { fromServer, toServer } from './casing'
 
 const LAST_PULL_KEY = 'lastPulledAt'
 
@@ -127,25 +128,4 @@ export async function queueDelete(model: SyncModelName, recordId: string): Promi
     payload: toServer(localRecord),
     queuedAt: updatedAt,
   })
-}
-
-/** The backend speaks snake_case; Dexie records use camelCase. */
-function fromServer(record: Record<string, unknown>): Record<string, unknown> {
-  const mapped: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(record)) {
-    const camelKey = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
-    mapped[camelKey] = value
-  }
-  return mapped
-}
-
-/** Inverse of `fromServer`. Without this a pushed record arrives with keys the
- * serializer ignores, which silently writes blanks and drops soft deletes. */
-function toServer(record: Record<string, unknown>): Record<string, unknown> {
-  const mapped: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(record)) {
-    const snakeKey = key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
-    mapped[snakeKey] = value
-  }
-  return mapped
 }

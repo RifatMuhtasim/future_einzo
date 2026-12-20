@@ -15,10 +15,26 @@ class StudentSyncSerializer(serializers.ModelSerializer):
             "grade_level",
             "school",
             "teacher",
+            "photo",
+            "blood_group",
+            "parent",
+            "requested_class",
+            "admission_status",
             "updated_at",
             "is_deleted",
         ]
-        read_only_fields = ["updated_at"]
+        # photo (file upload), parent and admission_status are owned by the
+        # online portal workflow; an offline client reads them but never
+        # writes them, so a stale queued edit cannot undo an admin's decision.
+        read_only_fields = ["updated_at", "photo", "parent", "admission_status"]
+
+    def validate(self, attrs):
+        # A teacher must belong to the same school as the student they teach.
+        teacher = attrs.get("teacher")
+        school = attrs.get("school") or getattr(self.instance, "school", None)
+        if teacher is not None and school is not None and teacher.school_id != school.pk:
+            raise serializers.ValidationError({"teacher": "Teacher belongs to a different school."})
+        return attrs
 
 
 class SkillSyncSerializer(serializers.ModelSerializer):
