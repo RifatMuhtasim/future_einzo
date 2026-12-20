@@ -1,0 +1,5 @@
+# Workspace-level install and build output (each app keeps its own .gitignore too).
+node_modules
+dist
+coverage
+*.tsbuildinfo

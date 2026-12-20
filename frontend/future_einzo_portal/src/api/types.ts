@@ -1,30 +1,8 @@
-export type Role = 'owner' | 'admin' | 'teacher' | 'parent'
-export type AdmissionStatus = 'draft' | 'requested' | 'accepted' | 'rejected'
-export type RequestStatus = 'pending' | 'accepted' | 'rejected'
+import type { Account, AdmissionStatus, RequestStatus } from '@future-einzo/shared'
+
+// The vocabulary shared with the offline app lives in @future-einzo/shared.
+export type { Account, AdmissionStatus, AuthResponse, RequestStatus, Role, SchoolSummary } from '@future-einzo/shared'
 export type Locale = 'bn' | 'en'
-
-export interface SchoolSummary {
-  id: number
-  name: string
-  slug: string
-  mode: string
-}
-
-export interface Account {
-  id: string
-  role: Role
-  full_name: string
-  email: string | null
-  phone: string | null
-  photo: string | null
-  school: SchoolSummary
-}
-
-export interface AuthResponse {
-  token: string
-  expires_at: string
-  account: Account
-}
 
 export interface LatestAdmission {
   id: string

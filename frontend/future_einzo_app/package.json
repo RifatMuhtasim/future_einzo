@@ -7,11 +7,15 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@capacitor/camera": "^9.0.1",
     "@capacitor/core": "^9.2.0",
+    "@future-einzo/shared": "*",
     "@tanstack/react-query": "^5.108.9",
     "axios": "^1.22.0",
     "dexie": "^4.4.7",
@@ -33,6 +37,8 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.3",
-    "vite-plugin-pwa": "^2.0.0"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^4.0.0",
+    "fake-indexeddb": "^6.2.0"
   }
 }

@@ -15,8 +15,6 @@
 	# Needs "127.0.0.1" in DJANGO_ALLOWED_HOSTS (Caddy sends Host: 127.0.0.1:8000).
 	on_demand_tls {
 		ask http://127.0.0.1:8000/api/public/resolve-domain/
-		interval 2m
-		burst 5
 	}
 }
 

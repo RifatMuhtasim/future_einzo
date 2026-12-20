@@ -12,7 +12,18 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AlterField(
+        # Student.teacher used to point at accounts.User (integer key) and now
+        # points at accounts.Account (UUID key). PostgreSQL cannot convert a
+        # bigint column to uuid in place ("cannot cast type bigint to uuid"),
+        # even on an empty table, so this is a drop-and-add rather than an
+        # AlterField. Old values referenced User rows with no Account
+        # equivalent, so there was nothing to carry over: existing teacher
+        # links are cleared and must be re-assigned.
+        migrations.RemoveField(
+            model_name='student',
+            name='teacher',
+        ),
+        migrations.AddField(
             model_name='student',
             name='teacher',
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='students', to='accounts.account'),
