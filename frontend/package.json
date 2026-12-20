@@ -1,0 +1,16 @@
+{
+  "name": "future-einzo-frontend",
+  "private": true,
+  "description": "Workspace root: one lockfile for the shared package, the offline app and the portal.",
+  "workspaces": [
+    "shared",
+    "future_einzo_app",
+    "future_einzo_portal"
+  ],
+  "scripts": {
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  }
+}

@@ -14,6 +14,9 @@ Future Einzo is a paper-first, AI-powered learning system for young children in 
 backend/future_einzo_sys/   Django + DRF API (sync server + portal API)
 frontend/future_einzo_app/  Vite + React + TS offline PWA for teachers, wrapped by Capacitor for Android
 frontend/future_einzo_portal/  Vite + React + TS always-online portal (parents, admins, teachers, owners, public school pages)
+frontend/shared/            @future-einzo/shared: API client, casing, domain vocabulary used by both apps (npm workspace, no build step)
+deploy/                     Caddyfile + README for per-school domains in production
+.github/workflows/ci.yml    CI: backend (SQLite + PostgreSQL), frontends, Caddy config
 docs/                       Research and policy documents
 ```
 
@@ -30,19 +33,30 @@ python manage.py test sync.tests.SyncPushPullTests.test_push_requires_authentica
 python manage.py makemigrations --check --dry-run                                      # verify none pending
 ```
 
-Frontend — all from `frontend/future_einzo_app/`:
+Frontend — one npm workspace rooted at `frontend/` (shared package, offline app, portal; a single `package-lock.json`). Run everything from `frontend/`:
 
 ```bash
-npm run dev      # http://localhost:5173
-npm run build    # tsc -b && vite build; also emits the service worker
-npm run lint     # oxlint
+npm ci               # exact install from the lockfile (npm install when changing dependencies)
+npm run lint         # oxlint, every workspace
+npm run typecheck    # tsc -b / tsc --noEmit, every workspace
+npm test             # vitest, every workspace (shared, offline app, portal)
+npm run build        # tsc -b && vite build (the offline app also emits the service worker)
+npm test --workspace future_einzo_portal     # one workspace
+npx vitest run --root future_einzo_portal src/auth/guards.test.tsx    # one file
 ```
 
-There is no frontend test runner configured.
+Dev servers are per app: `npm run dev --workspace future_einzo_app` (http://localhost:5173).
 
-The portal is the same from `frontend/future_einzo_portal/` (`npm run dev` on http://localhost:5174, same `build`/`lint`). For local data, `python manage.py seed_demo` (DEBUG only) creates two schools with one account per role; `python manage.py create_account` makes a real first owner.
+The portal dev server is `npm run dev --workspace future_einzo_portal` (http://localhost:5174). For local data, `python manage.py seed_demo` (DEBUG only) creates two schools with one account per role; `python manage.py create_account` makes a real first owner.
 
 The three servers are defined in `.claude/launch.json` as `future-einzo-backend`, `future-einzo-frontend` and `future-einzo-portal`.
+
+Backend on real PostgreSQL (production's engine; SQLite is more forgiving and hid two migration bugs). `config/settings/ci.py` is the dev settings on Postgres:
+
+```bash
+POSTGRES_HOST=localhost python manage.py test --settings=config.settings.ci
+ruff check .                        # lint: undefined names, unused imports (config in ruff.toml)
+```
 
 Android build (needs a JDK and the Android SDK, neither installed by default here):
 
@@ -55,7 +69,7 @@ cd android && ./gradlew assembleDebug
 
 Settings are split: `config/settings/base.py`, `dev.py` (SQLite, `DEBUG=True`), `prod.py` (PostgreSQL). `manage.py`, `wsgi.py` and `asgi.py` all default to `config.settings.dev` — pass `DJANGO_SETTINGS_MODULE=config.settings.prod` for production.
 
-`base.py` calls `load_dotenv(BASE_DIR / ".env")`, so secrets live in **`backend/future_einzo_sys/.env`** (gitignored; `.env.example` is the template). It holds `DJANGO_SECRET_KEY`, `DJANGO_CORS_ALLOWED_ORIGINS` and the Postgres credentials.
+`ci.py` is dev plus PostgreSQL (see Commands). `base.py` calls `load_dotenv(BASE_DIR / ".env")`, so secrets live in **`backend/future_einzo_sys/.env`** (gitignored; `.env.example` is the template). It holds `DJANGO_SECRET_KEY`, `DJANGO_CORS_ALLOWED_ORIGINS` and the Postgres credentials.
 
 The frontend's `.env` is **not** secret — Vite inlines `VITE_*` vars into the browser bundle at build time. It only holds `VITE_API_BASE_URL`, and `api/client.ts` throws at startup if that is unset.
 
@@ -124,7 +138,17 @@ Each school's portal runs on its own address: `www.idealschool.com` in productio
 
 `isDeleted` is deliberately **not** a Dexie index: IndexedDB rejects booleans as keys, so `.where('isDeleted')` throws `DataError`. Filter on it instead. (`updatedAt` holds an ISO-8601 string, which does sort correctly as a key.) Version 2 exists for this reason, and changing indexes requires a new `db.version(n).stores({...})` block rather than editing an old one.
 
-Auth is the tenant-scoped token: `login(school, identifier, password)` in `src/api/client.ts` posts to `/api/auth/login/` and an interceptor attaches `Token <key>`. There is no login UI in this app yet — sync will 401 until a token is in `localStorage`. The casing converters live in `src/sync/casing.ts` (dependency-free so they can be checked in Node). The Dexie schema is at version 3 (students gain `parent`, `requestedClass`, `admissionStatus` indexes).
+Auth is the tenant-scoped token: `login(school, identifier, password)` in `src/api/client.ts` posts to `/api/auth/login/` and an interceptor attaches `Token <key>`. There is no login UI in this app yet — sync will 401 until a token is in `localStorage`. The casing converters live in `@future-einzo/shared` (`frontend/shared/src/casing.ts`, dependency-free). The Dexie schema is at version 3 (students gain `parent`, `requestedClass`, `admissionStatus` indexes).
+
+## Shared package and tests
+
+`@future-einzo/shared` (`frontend/shared/`) holds only what both apps must keep identical: `createHttpClient` (token storage, `Authorization: Token` header, optional 401 callback), `requireBaseUrl`, `errorMessage`, `fromServer`/`toServer`, and the domain vocabulary (`Role`, `AdmissionStatus`, `RequestStatus`, `GRADE_LEVELS`, `BLOOD_GROUPS`, `Account`, `AuthResponse`). Apps import it as TypeScript source (no build). Each app's `api/client.ts` is a thin wrapper that supplies its own base URL and token key. **A backend test (`students.tests.FrontendContractTests`) reads `shared/src/domain.ts` and fails if its values differ from the Django choices**, so change both sides together.
+
+Tests (vitest): shared (HTTP client, 401 handling, error messages, casing), offline app (`syncEngine` against a real Dexie on `fake-indexeddb`, with only HTTP mocked), portal (route guards, tenant paths, host gate, session restore, school search redirect). They were written to pin down behaviour that previously broke: a network blip must not log users out, a rejected push entry must stay queued, push must send snake_case, `isDeleted` must not be an index. When adding a test file, mock modules with `vi.mock`, and never return a mock from `beforeEach` (vitest would call it as teardown).
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push to main and every PR: backend on Python 3.12 and 3.14 (SQLite), backend on PostgreSQL 16 and 18 (migrations from scratch, full suite, `check --deploy`), the frontend workspace (lint, typecheck, test, build, `npm audit --audit-level=high`) and `caddy validate` on `deploy/Caddyfile`. Dependabot opens weekly update PRs. The workflow has not run on GitHub yet; every step except the Python 3.12 leg, PostgreSQL 16 and the Caddy validation was run locally from a clean checkout.
 
 ## Verifying changes
 

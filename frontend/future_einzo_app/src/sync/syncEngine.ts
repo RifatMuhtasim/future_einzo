@@ -2,7 +2,7 @@ import type { Table } from 'dexie'
 
 import { apiClient } from '../api/client'
 import { db, type SyncModelName } from '../db'
-import { fromServer, toServer } from './casing'
+import { fromServer, toServer } from '@future-einzo/shared'
 
 const LAST_PULL_KEY = 'lastPulledAt'
 

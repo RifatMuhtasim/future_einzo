@@ -87,7 +87,7 @@ export function Select({
   placeholder,
   ...rest
 }: SelectHTMLAttributes<HTMLSelectElement> &
-  Omit<FieldProps, 'children'> & { options: { value: string; label: string }[]; placeholder?: string }) {
+  Omit<FieldProps, 'children'> & { options: readonly { value: string; label: string }[]; placeholder?: string }) {
   return (
     <Field label={label} hint={hint} error={error}>
       {(id) => (

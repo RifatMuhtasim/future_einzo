@@ -8,6 +8,7 @@ import type {
   PageContent,
   ParentCreated,
   PublicPage,
+  SchoolSummary,
   Student,
 } from './types'
 
@@ -15,7 +16,7 @@ export const tenantApi = {
   /** Which school is served at this host (e.g. "www.idealschool.com" or "localhost:5100")? 404 if none. */
   resolve: (host: string) =>
     apiClient
-      .get<{ school: { id: string; name: string; slug: string; mode: string } }>('/api/public/resolve-domain/', { params: { host } })
+      .get<{ school: SchoolSummary }>('/api/public/resolve-domain/', { params: { host } })
       .then((r) => r.data),
 }
 

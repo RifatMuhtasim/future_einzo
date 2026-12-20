@@ -1,0 +1,140 @@
+name: CI
+
+# Every push to main and every pull request runs the whole safety net:
+# backend (SQLite and real PostgreSQL), both frontends, and the proxy config.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Python ${{ matrix.python }}, SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    defaults:
+      run:
+        working-directory: backend/future_einzo_sys
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: backend/requirements/*.txt
+      - name: Install
+        run: pip install -r ../requirements/dev.txt
+      - name: Lint (undefined names, unused imports, syntax)
+        run: ruff check .
+      - name: Django system check
+        run: python manage.py check
+      - name: No model change is missing a migration
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: python manage.py test --noinput
+
+  backend-postgres:
+    # Production runs on PostgreSQL, which is stricter than SQLite (it rejected
+    # two migrations that SQLite accepted). Run the migrations from scratch and
+    # the full suite on the real engine.
+    name: Backend (PostgreSQL ${{ matrix.postgres }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["16", "18"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: future_einzo
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: future_einzo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U future_einzo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    defaults:
+      run:
+        working-directory: backend/future_einzo_sys
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements/*.txt
+      - name: Install (production requirements)
+        run: pip install -r ../requirements/prod.txt
+      - name: Migrations apply from scratch on PostgreSQL
+        run: python manage.py migrate --settings=config.settings.ci
+      - name: Full test suite on PostgreSQL
+        run: python manage.py test --noinput --settings=config.settings.ci
+      - name: Production settings pass Django's deploy checklist
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          DJANGO_SECRET_KEY: ci-only-not-a-real-secret-key-ci-only-not-a-real-secret-key
+          DJANGO_ALLOWED_HOSTS: api.example.com
+          DJANGO_CORS_ALLOWED_ORIGINS: https://portal.example.com
+        run: python manage.py check --deploy
+
+  frontend:
+    name: Frontend (shared, offline app, portal)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # Baked into the bundle at build time; the value only has to be present.
+      VITE_API_BASE_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install (exactly what the lockfile says)
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Dependency audit (fails on high or critical)
+        run: npm audit --audit-level=high
+
+  proxy-config:
+    name: Caddy config is valid
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: caddy validate
+        run: |
+          docker run --rm \
+            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2 caddy validate --config /etc/caddy/Caddyfile

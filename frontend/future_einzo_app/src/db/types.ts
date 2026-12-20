@@ -1,3 +1,5 @@
+import type { AdmissionStatus, BloodGroup, GradeLevel } from '@future-einzo/shared'
+
 /** Local mirrors of the backend's syncable models.
  * Every record carries the same three sync columns as the server:
  * a UUID `id`, an `updatedAt` timestamp and an `isDeleted` soft-delete flag. */
@@ -8,18 +10,9 @@ export interface SyncFields {
   isDeleted: boolean
 }
 
-export type BloodGroup = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-'
-
-export type RequestedClass =
-  | 'play'
-  | 'nursery'
-  | 'class_1'
-  | 'class_2'
-  | 'class_3'
-  | 'class_4'
-  | 'class_5'
-
-export type AdmissionStatus = 'draft' | 'requested' | 'accepted' | 'rejected'
+// Shared with the portal and the backend's choices: see @future-einzo/shared.
+export type { AdmissionStatus, BloodGroup } from '@future-einzo/shared'
+export type RequestedClass = GradeLevel
 
 export interface Student extends SyncFields {
   fullName: string

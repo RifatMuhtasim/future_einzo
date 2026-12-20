@@ -1,7 +1,8 @@
 import io
+import unittest
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from PIL import Image
 from rest_framework.test import APITestCase
 
@@ -456,3 +457,54 @@ class ReviewRegressionTests(PortalFixture):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertNotIn("my-childs-name", response.data["photo"])
         self.assertTrue(response.data["photo"].endswith(".png"))
+
+
+class FrontendContractTests(TestCase):
+    """The frontends' shared vocabulary (frontend/shared/src/domain.ts) must list
+    exactly the values the backend accepts. If one side changes alone, the UI
+    offers choices the API rejects (or hides ones it accepts)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        from pathlib import Path
+
+        from django.conf import settings
+
+        path = Path(settings.BASE_DIR).parent.parent / "frontend" / "shared" / "src" / "domain.ts"
+        if not path.exists():
+            raise unittest.SkipTest("frontend/shared is not part of this checkout")
+        cls.source = path.read_text()
+
+    def union(self, name):
+        import re
+
+        match = re.search(rf"export type {name} = ([^\n]+(?:\n\s*\|[^\n]+)*)", self.source)
+        self.assertIsNotNone(match, f"type {name} not found in domain.ts")
+        return re.findall(r"'([^']+)'", match.group(1))
+
+    def test_role_admission_status_and_request_status_match(self):
+        from accounts.models import Role
+        from .constants import AdmissionStatus, RequestStatus
+
+        self.assertEqual(self.union("Role"), [value for value, _ in Role.choices])
+        self.assertEqual(self.union("AdmissionStatus"), [value for value, _ in AdmissionStatus.choices])
+        self.assertEqual(self.union("RequestStatus"), [value for value, _ in RequestStatus.choices])
+
+    def test_class_levels_match_in_value_label_and_order(self):
+        import re
+
+        from .constants import GradeLevel
+
+        block = self.source[self.source.index("export const GRADE_LEVELS"):self.source.index("] as const")]
+        pairs = re.findall(r"value: '([^']+)', label: '([^']+)'", block)
+        self.assertEqual(pairs, list(GradeLevel.choices))
+
+    def test_blood_groups_match(self):
+        import re
+
+        from .constants import BloodGroup
+
+        block = self.source[self.source.index("export const BLOOD_GROUPS"):]
+        listed = re.findall(r"'([^']+)'", block.split("] as const")[0])
+        self.assertEqual(listed, [value for value, _ in BloodGroup.choices])

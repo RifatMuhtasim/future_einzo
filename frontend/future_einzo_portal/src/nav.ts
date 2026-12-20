@@ -1,3 +1,5 @@
+import { BLOOD_GROUPS, GRADE_LEVELS } from '@future-einzo/shared'
+
 import type { Role } from './api/types'
 
 export interface NavItem {
@@ -29,17 +31,9 @@ export function navFor(role: Role): NavItem[] {
 export const isStaff = (role: Role) => role !== 'parent'
 export const isManager = (role: Role) => role === 'owner' || role === 'admin'
 
-export const CLASS_OPTIONS = [
-  { value: 'play', label: 'Play' },
-  { value: 'nursery', label: 'Nursery' },
-  { value: 'class_1', label: 'Class 1' },
-  { value: 'class_2', label: 'Class 2' },
-  { value: 'class_3', label: 'Class 3' },
-  { value: 'class_4', label: 'Class 4' },
-  { value: 'class_5', label: 'Class 5' },
-]
-
-export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+// The class levels and blood groups are shared with the offline app and the backend's choices.
+export const CLASS_OPTIONS = GRADE_LEVELS
+export { BLOOD_GROUPS }
 
 export const classLabel = (value?: string) =>
   CLASS_OPTIONS.find((option) => option.value === value)?.label ?? (value || '—')

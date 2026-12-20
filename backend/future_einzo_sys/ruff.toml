@@ -1,0 +1,11 @@
+# Correctness checks only (pyflakes rules + syntax errors): CI should fail on
+# real mistakes (undefined names, unused imports), not on style opinions.
+target-version = "py312"
+extend-exclude = ["migrations"]
+
+[lint]
+select = ["E9", "F"]
+
+[lint.per-file-ignores]
+# `from .base import *` is how Django settings layers extend each other.
+"config/settings/*.py" = ["F403", "F405"]

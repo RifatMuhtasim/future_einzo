@@ -1,5 +1,5 @@
-/** The backend speaks snake_case; Dexie records use camelCase. Kept in its own
- * dependency-free module so the round trip can be checked without a browser. */
+/** The backend speaks snake_case; the offline app's Dexie records use camelCase.
+ * Kept dependency-free so the round trip can be tested without a browser. */
 
 export function fromServer(record: Record<string, unknown>): Record<string, unknown> {
   const mapped: Record<string, unknown> = {}
