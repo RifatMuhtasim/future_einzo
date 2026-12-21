@@ -8,7 +8,9 @@ export default defineConfig({
   test: {
     // Dexie runs for real against an in-memory IndexedDB (fake-indexeddb).
     environment: 'node',
-    setupFiles: ['fake-indexeddb/auto'],
+    setupFiles: ['fake-indexeddb/auto', './src/test/setup.ts'],
+    // api/client.ts refuses to load without a base URL; tests never reach the network.
+    env: { VITE_API_BASE_URL: 'http://api.test' },
     restoreMocks: true,
   },
   plugins: [

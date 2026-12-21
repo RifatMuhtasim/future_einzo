@@ -35,9 +35,13 @@ export function usePull() {
   })
 }
 
+/** Lets any component see a sync that another one started. */
+export const SYNC_MUTATION_KEY = ['syncAll']
+
 export function useSyncAll() {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: SYNC_MUTATION_KEY,
     mutationFn: syncAll,
     onSuccess: () => queryClient.invalidateQueries(),
   })

@@ -1,64 +1,67 @@
+# Task: Add school selection, sign-in (and sign-up if supported) to `future_einzo_app`
+
+Read `CLAUDE.md` at the repo root first. Work only in `frontend/future_einzo_app/` (and `frontend/shared/` if something genuinely belongs in both apps). Do not change the backend unless a required endpoint is missing; if it is, stop and tell me before changing it.
+
 ## Goal
-Redesign the Future Einzo portal (`frontend/future_einzo_portal/`) so it looks and feels like a professional, production-grade product. The current UI looks unfinished. I want a consistent design system, a much richer public school homepage, and a polished experience for every role (owner, admin, teacher, parent). The audience is schools and parents in Bangladesh, so it must work well on cheap phones and slow networks, in both Bangla and English.
+Teachers, admins and owners can sign in to the offline app so sync works. Parents cannot use this app. The school is chosen once, remembered on the device, and shown in the top-right corner.
 
-## Step 1: Audit before changing anything
-Read the code first and give me a short written audit before you edit:
-- Read `src/nav.ts`, `StaffShell`, `ParentShell`, the public school page, `FindSchool`, the login and signup screens, and every page under `/app`.
-- Read `src/tenant/useTenant.ts`, `HostGate` and `TenantProvider`, so you understand how a school is resolved from the host or from `/:schoolSlug`.
-- Read `accounts/page_content.py`, the `SchoolPage` model and the `/api/public/schools/<slug>/page/` and `/api/admin/school-page/` endpoints, so you know exactly what the public page can store today.
-- List the concrete UI/UX problems you find: inconsistent spacing, type, colour and buttons, missing loading/empty/error states, weak mobile layout, accessibility gaps, hard-coded strings and so on.
-- Propose the design direction and the list of changes. Then implement it without waiting for approval unless something is genuinely ambiguous.
+## Behaviour
 
-## Step 2: Design system
-- Create design tokens (colour, type scale, spacing, radius, shadow, breakpoints) as CSS variables, plus a small set of reusable components: Button, Input, Select, Card, Badge, Table, Modal, Toast, Skeleton, EmptyState, ErrorState, PageHeader.
-- Choose a calm, trustworthy, child-friendly palette. Each school must be able to carry its own accent colour and logo. Add an optional `theme.accent` to the school page content, with a safe default.
-- Use a font stack that renders Bangla well (for example Noto Sans Bengali plus a clean Latin sans). Make sure Bangla and English both look right. Self-host fonts or use system fallbacks so pages stay fast on slow networks.
-- Add visible focus states, WCAG AA contrast, keyboard navigation, correct labels and ARIA, and respect `prefers-reduced-motion`.
-- Every data view must have loading (skeleton), empty, error and success states.
+### 1. Remembered school (top-right corner)
+- Store the chosen school (slug, display name) in `localStorage`. Use a clearly named key, for example `einzo_app_school`.
+- The top-right corner of the app header always shows the school name once one is chosen.
+- Clicking it opens a small menu with **Change school / Remove school**.
+- Removing the school clears the saved school AND signs the user out (clears the token), then returns to the school selection step.
+- If a user is signed in and removes the school, warn first if there are unsynced changes in the outbox. Do not silently lose queued work. Offer: cancel, or sync first.
 
-## Step 3: Public school homepage (highest priority)
-Make each school's homepage feel like a real school website, driven by the school's own content. Sections, in order, all optional so existing pages never break:
-1. Sticky header: logo, school name, section links, language switcher (বাংলা / English), and a clear "Apply for admission" button.
-2. Hero: cover photo, tagline, and two calls to action (apply for admission, contact us).
-3. About / mission and a short welcome message from the principal or owner.
-4. Programs and grade levels (use `GRADE_LEVELS` from `@future-einzo/shared`).
-5. How learning works here: a short explanation of the paper-first, no-device approach (print, pencil, scan, AI marks) in simple parent-friendly language.
-6. Highlights or stats (students, teachers, years).
-7. Gallery of photos.
-8. Notices and news.
-9. Admission steps (how to apply, what to bring) with a call to action.
-10. FAQ (accordion).
-11. Contact: address, phone, email, opening hours, and a map link.
-12. Footer: school logo and name, quick links, contact details, social links, copyright, and a clearly visible "Teacher login" link, plus a "Parent login" link next to it. Both links must be built with `useTenantPaths()`, so they work on a school's own domain (`/login`) and on the shared host (`/:schoolSlug/login`). Never hand-build `/${slug}/...`. The footer must look good on mobile.
+### 2. First-time flow (no saved school)
+- Show a **Select your school** screen: a search box that looks up schools by name. Find out how the portal's `FindSchool` does the lookup (see `frontend/future_einzo_portal`, and the public endpoints under `/api/public/`) and reuse the same endpoint. Do not invent a new one.
+- Selecting a school saves it (see 1) and moves to the sign-in screen.
+- Show a clear error for an unknown name and for no connection. School lookup needs internet once.
 
-Content and data rules:
-- Extend the `SchoolPage.content` JSON (keyed by locale) with new optional sections. Update `accounts/page_content.py` validation, the serializers, the admin editing screen at `/api/admin/school-page/` and its frontend editor, and the tests together. Old saved pages must still validate and render, and any section that is missing or empty must be hidden.
-- Keep Bangla and English fully bilingual, and fall back gracefully when one locale is missing.
-- Uploads keep the existing rules (5 MB cap, Pillow-verified images). Use responsive images with `loading="lazy"` and width/height set, to avoid layout shift.
-- Set page title, meta description and Open Graph tags per school.
+### 3. Sign-in screen (school already saved)
+- Fields: **email or phone number**, and **password**. No school field, because the school is already chosen.
+- Submit calls the existing `login(school, identifier, password)` in `src/api/client.ts` with the saved school's slug. Store the token the way the shared client already does.
+- The backend returns one generic error for a bad login, and logins are throttled. Show that message as-is and handle a 429 (too many attempts) with a friendly wait message.
+- Allowed roles: teacher, admin, owner. If the account is a **parent**, do not keep the session: clear the token and show "Parents: please use your school's portal", with a link to the school's portal address if one is available (see `primary_domain()` / the `domain` field in the public page payload).
+- After a successful sign-in, go to Home and start a sync.
 
-## Step 4: App experience
-- Redesign `StaffShell` and `ParentShell`: a clean sidebar on desktop, a bottom or drawer navigation on mobile, a header with the school name and a user menu. Menus stay driven by `src/nav.ts`.
-- Polish login, signup, admissions and student screens, and the teacher, admin, owner and parent dashboards: clear hierarchy, readable tables that collapse well on mobile, proper forms with inline validation, confirm dialogs for destructive actions, and toasts for results.
-- Keep sign-in errors generic as they are now. Do not leak which field was wrong.
+### 4. Sign-up
+- First check whether the backend allows staff (teacher/admin/owner) to sign up (`accounts` signup view and serializer). Report what you find.
+- If signup is parent-only or invite-only: do NOT build a staff sign-up form. On the sign-in screen add a short line: "No account? Ask your school admin."
+- If staff sign-up is supported: build it with the same saved-school behaviour (no school field), name, email or phone, and password, with the same error handling.
 
-## Hard constraints (do not break these)
-- Do not touch the tenancy, auth or sync contracts. Read the "School domains", "Tenancy and identity" and "Sync architecture" parts of CLAUDE.md and keep them intact. Never test `school.mode` directly in views.
-- Keep `frontend/shared/` as the single source for domain vocabulary. If you change any value there, change the Django choices too, because `students.tests.FrontendContractTests` checks both.
-- Do not add heavy UI frameworks. Prefer plain CSS or CSS modules and small dependencies. Keep the bundle small, and check the build size before and after.
-- Do not change the offline teacher app (`future_einzo_app`) behaviour. Only touch it if shared styling is needed.
-- No new secrets in the frontend. `VITE_*` values are public.
+### 5. Session handling
+- Protect all existing routes (Home, Students, Sheets, Scan, Reports): signed-out users see the school/sign-in flow instead.
+- Add a **Sign out** action next to the school name. Signing out keeps the saved school but clears the token. The next sign-in then asks only for email/phone and password.
+- On any 401 from the API, clear the token and show the sign-in screen with a short "Please sign in again" message. A network failure or offline state must NEVER sign the user out (see the existing behaviour and tests in `src/sync` and the shared HTTP client).
+- The token lasts 30 days. A returning signed-in user opens straight to Home, even offline.
 
-## Verification (required before you say it is done)
-1. From `frontend/`: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` must all pass. Add or update vitest tests for new behaviour, for example footer teacher-login link resolution on both a registered host and the shared host, missing optional sections, and locale fallback.
-2. From `backend/future_einzo_sys/`: `python manage.py test`, `python manage.py makemigrations --check --dry-run` and `ruff check .` must pass.
-3. Run `python manage.py seed_demo` and start the backend and portal. Open the three demo schools (`localhost:5100`, `5101`, `5102`) and the shared host. Take screenshots at 375px, 768px and 1280px widths for: the school homepage (top to footer), login, a staff dashboard and a parent dashboard. Check both languages. Click the footer Teacher login link and confirm it lands on the right school's login.
-4. Run a Lighthouse pass on the school homepage (performance, accessibility, SEO) and fix anything below 90.
+### 6. UI
+- Use the app's existing Tailwind styling. Small screens first: big touch targets, single column, readable text.
+- Every user-visible string must be easy to translate. If the app has no i18n yet, put strings in one `strings.ts` with `en` and `bn` objects of identical shape, and provide Bangla text for each.
+- Show loading states for the school search and the sign-in submit.
 
-## Deliverables
-- The implemented changes, in small logical commits on a branch (not main).
-- A short summary: what changed, new components, the new `SchoolPage.content` schema, any migrations, and how to edit each new homepage section.
-- Before/after screenshots and the Lighthouse results.
-- A list of anything you deliberately left out or that needs my decision.
+## Constraints
+- Do not break the sync invariants in `CLAUDE.md`: snake_case on the wire through `toServer()`/`fromServer()`, `isDeleted` is not a Dexie index, and no hard deletes.
+- Never log or display the password. Never put it in a URL.
+- Keep the change minimal and consistent with the existing code. No new dependencies unless clearly needed; say why if you add one.
 
-Work in phases (audit, design system, homepage, app shell, polish, verification), and report briefly when each phase is done.
+## Tests (vitest, as in the existing suites)
+- Saving, loading and removing the school; removing it also clears the token.
+- Sign-in sends the saved school's slug plus the identifier and password.
+- A parent account is rejected and the token is cleared.
+- A 401 signs the user out; a network error does not.
+- Routes are blocked when signed out and open when signed in.
+- Remove-school warns when the outbox has pending changes.
+
+## Verify before saying it is done
+From `frontend/` run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. Then run the backend (`python manage.py seed_demo`) and the app (`npm run dev --workspace future_einzo_app`), and test in a browser:
+1. Select "Sunrise Kindergarten", then sign in as `teacher@sunrise-kg.example` (password in `seed_demo.py`).
+2. Confirm sync runs and the school name shows top-right.
+3. Sign out, and confirm the next sign-in does not ask for the school.
+4. Remove the school, and confirm you are asked to choose again.
+5. Try a parent account (`parent@sunrise-kg.example`) and confirm it is refused.
+6. Go offline and confirm a signed-in user is not logged out.
+
+Report what you changed, what you tested, and anything you could not verify.

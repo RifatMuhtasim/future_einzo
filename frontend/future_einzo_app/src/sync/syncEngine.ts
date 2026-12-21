@@ -98,15 +98,25 @@ export async function queueChange(
   fields: Record<string, unknown>,
 ): Promise<void> {
   const updatedAt = new Date().toISOString()
-  const localRecord = { ...fields, id: recordId, updatedAt, isDeleted: false }
+  const changed = { ...fields, id: recordId, updatedAt, isDeleted: false }
 
   const table = TABLE_BY_MODEL[model]
-  await table.put(localRecord)
-  await db.outbox.add({
-    model,
-    recordId,
-    payload: toServer(localRecord),
-    queuedAt: updatedAt,
+  // One transaction: an edit can never be saved locally without its outbox
+  // entry (it would then never reach the server).
+  await db.transaction('rw', table, db.outbox, async () => {
+    // Merge into the stored record. Writing only the edited fields over it
+    // would drop every other field (school, teacher, grade, ...) from the
+    // local copy until the next pull, which offline may be a long time.
+    const existing = await table.get(recordId)
+    await table.put({ ...existing, ...changed })
+    // The server gets just what changed (plus id and timestamps): updates are
+    // partial there, so untouched fields are not overwritten with stale values.
+    await db.outbox.add({
+      model,
+      recordId,
+      payload: toServer(changed),
+      queuedAt: updatedAt,
+    })
   })
 }
 
@@ -115,17 +125,19 @@ export async function queueDelete(model: SyncModelName, recordId: string): Promi
   const updatedAt = new Date().toISOString()
   const table = TABLE_BY_MODEL[model]
 
-  const existing = await table.get(recordId)
-  if (!existing) {
-    return
-  }
+  await db.transaction('rw', table, db.outbox, async () => {
+    const existing = await table.get(recordId)
+    if (!existing) {
+      return
+    }
 
-  const localRecord = { ...existing, isDeleted: true, updatedAt }
-  await table.put(localRecord)
-  await db.outbox.add({
-    model,
-    recordId,
-    payload: toServer(localRecord),
-    queuedAt: updatedAt,
+    const localRecord = { ...existing, isDeleted: true, updatedAt }
+    await table.put(localRecord)
+    await db.outbox.add({
+      model,
+      recordId,
+      payload: toServer(localRecord),
+      queuedAt: updatedAt,
+    })
   })
 }
