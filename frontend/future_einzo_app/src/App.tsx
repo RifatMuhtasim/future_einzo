@@ -1,32 +1,36 @@
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom'
 
+import { RequireSession } from './auth/RequireSession'
+import { AppHeader } from './components/AppHeader'
 import { SyncBar } from './components/SyncBar'
+import { useStrings } from './i18n'
 import { ActivitySheetsPage } from './pages/ActivitySheetsPage'
 import { HomePage } from './pages/HomePage'
 import { ReportsPage } from './pages/ReportsPage'
 import { ScanPage } from './pages/ScanPage'
 import { StudentsPage } from './pages/StudentsPage'
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Home' },
-  { to: '/students', label: 'Students' },
-  { to: '/sheets', label: 'Sheets' },
-  { to: '/scan', label: 'Scan' },
-  { to: '/reports', label: 'Reports' },
-]
-
-function App() {
+/** Sync status and navigation: only ever rendered for a signed-in user. */
+function SignedInLayout() {
+  const t = useStrings()
+  const navItems = [
+    { to: '/', label: t.nav.home },
+    { to: '/students', label: t.nav.students },
+    { to: '/sheets', label: t.nav.sheets },
+    { to: '/scan', label: t.nav.scan },
+    { to: '/reports', label: t.nav.reports },
+  ]
   return (
-    <div className="min-h-screen bg-white text-slate-900">
+    <>
       <SyncBar />
-      <nav className="flex gap-4 border-b px-4 py-3 text-sm">
-        {NAV_ITEMS.map((item) => (
+      <nav className="flex gap-1 overflow-x-auto border-b px-2 text-sm">
+        {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.to === '/'}
             className={({ isActive }) =>
-              isActive ? 'font-semibold text-teal-700' : 'text-slate-600'
+              `flex min-h-11 items-center px-3 ${isActive ? 'font-semibold text-teal-700' : 'text-slate-600'}`
             }
           >
             {item.label}
@@ -34,14 +38,30 @@ function App() {
         ))}
       </nav>
       <main className="p-4">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/students" element={<StudentsPage />} />
-          <Route path="/sheets" element={<ActivitySheetsPage />} />
-          <Route path="/scan" element={<ScanPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
-        </Routes>
+        <Outlet />
       </main>
+    </>
+  )
+}
+
+function App() {
+  return (
+    <div className="min-h-screen bg-white text-slate-900">
+      <AppHeader />
+      <Routes>
+        {/* Every screen sits under the session guard. */}
+        <Route element={<RequireSession />}>
+          <Route element={<SignedInLayout />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/students" element={<StudentsPage />} />
+            <Route path="/sheets" element={<ActivitySheetsPage />} />
+            <Route path="/scan" element={<ScanPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+          </Route>
+          {/* An unknown address is still behind the guard, then goes Home. */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
     </div>
   )
 }

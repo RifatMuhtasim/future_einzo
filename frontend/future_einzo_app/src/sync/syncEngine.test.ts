@@ -35,6 +35,31 @@ describe('queueChange (offline edits)', () => {
     expect(entry.payload).toHaveProperty('updated_at')
   })
 
+  it('editing one field keeps the record\'s other fields locally (offline, nothing refills them)', async () => {
+    await queueChange('Student', ids(1), { fullName: 'Rina', gradeLevel: 'nursery', school: 7, teacher: ids(5) })
+    await db.outbox.clear()
+
+    await queueChange('Student', ids(1), { fullName: 'Rina B' })
+
+    expect(await db.students.get(ids(1))).toMatchObject({
+      fullName: 'Rina B',
+      gradeLevel: 'nursery',
+      school: 7,
+      teacher: ids(5),
+      isDeleted: false,
+    })
+  })
+
+  it('sends only the edited fields (plus id and timestamps), so stale values never overwrite the server', async () => {
+    await queueChange('Student', ids(1), { fullName: 'Rina', gradeLevel: 'nursery', school: 7 })
+    await db.outbox.clear()
+
+    await queueChange('Student', ids(1), { fullName: 'Rina B' })
+
+    const [entry] = await db.outbox.toArray()
+    expect(Object.keys(entry.payload).sort()).toEqual(['full_name', 'id', 'is_deleted', 'updated_at'])
+  })
+
   it('keeps one outbox entry per edit, oldest first', async () => {
     await queueChange('Student', ids(1), { fullName: 'A' })
     await queueChange('Student', ids(1), { fullName: 'B' })
