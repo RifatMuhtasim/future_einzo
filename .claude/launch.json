@@ -85,6 +85,21 @@
         "--bypass-lock"
       ],
       "port": 5102
+    },
+    {
+      "name": "future-einzo-portal-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend/future_einzo_portal",
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "5103",
+        "--strictPort"
+      ],
+      "port": 5103
     }
   ]
 }

@@ -53,12 +53,70 @@ export interface Activity {
   title?: string
   description?: string
 }
+export interface Stat {
+  value?: string
+  label?: string
+}
+export interface Notice {
+  title?: string
+  body?: string
+  /** YYYY-MM-DD */
+  date?: string
+}
+export interface Faq {
+  question?: string
+  answer?: string
+}
+export interface Welcome {
+  name?: string
+  role?: string
+  message?: string
+}
+export interface Admission {
+  intro?: string
+  steps?: string[]
+  documents?: string[]
+}
+/** One language's text. Every key is optional (see accounts/page_content.py). */
 export interface LocaleContent {
   headline?: string
+  tagline?: string
   about?: string
+  mission?: string
+  welcome?: Welcome
+  /** Shown as "Programs" on the homepage. */
   activities?: Activity[]
+  /** Replaces the standard "how learning works" introduction. */
+  learning?: string
+  stats?: Stat[]
+  notices?: Notice[]
+  admission?: Admission
+  faq?: Faq[]
+  address?: string
+  hours?: string
 }
-export type PageContent = Partial<Record<Locale, LocaleContent>>
+
+export const SOCIAL_NETWORKS = ['facebook', 'youtube', 'instagram', 'x', 'linkedin', 'tiktok', 'whatsapp', 'website'] as const
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number]
+
+export interface PageContent {
+  theme?: { accent?: string }
+  /** GRADE_LEVELS values the school teaches. */
+  grades?: string[]
+  contact?: { phone?: string; email?: string; map_url?: string }
+  social?: { network: SocialNetwork; url: string }[]
+  bn?: LocaleContent
+  en?: LocaleContent
+}
+
+export interface GalleryPhoto {
+  id: string
+  url: string
+  thumbnail: string
+  width: number
+  height: number
+  caption: { bn: string; en: string }
+}
 
 export interface PublicPage {
   school: { name: string; slug: string; mode: string; address: string }
@@ -67,6 +125,8 @@ export interface PublicPage {
   logo: string | null
   cover_photo: string | null
   content: PageContent
+  /** Absent from responses of an older API. */
+  gallery?: GalleryPhoto[]
 }
 
 export interface EditablePage {
@@ -76,6 +136,19 @@ export interface EditablePage {
   /** Addresses the school's portal is served at. Connected by the platform operator. */
   domains: string[]
   updated_at: string
+}
+
+/** A gallery photo as the owner/admin editor sees it. */
+export interface SchoolPhoto {
+  id: string
+  image: string
+  thumbnail: string | null
+  width: number
+  height: number
+  caption_bn: string
+  caption_en: string
+  position: number
+  created_at: string
 }
 
 export interface Impersonation {

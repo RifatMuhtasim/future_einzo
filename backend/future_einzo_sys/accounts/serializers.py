@@ -6,7 +6,7 @@ from students.serializers import StudentInputSerializer
 
 from .domains import primary_domain
 from .identifiers import normalize_email, normalize_phone
-from .models import Account, School, SchoolPage
+from .models import Account, School, SchoolPage, SchoolPhoto
 from .page_content import content_errors
 
 
@@ -121,6 +121,42 @@ class SchoolPageSerializer(serializers.ModelSerializer):
         return value
 
 
+class SchoolPhotoSerializer(serializers.ModelSerializer):
+    """Owner/admin view of one gallery photo. The image is set once on upload;
+    afterwards only the captions and the order can change."""
+
+    class Meta:
+        model = SchoolPhoto
+        fields = ["id", "image", "thumbnail", "width", "height", "caption_bn", "caption_en", "position", "created_at"]
+        read_only_fields = ["id", "thumbnail", "width", "height", "created_at"]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if self.instance is not None:
+            fields["image"].read_only = True
+        return fields
+
+
+def public_gallery(school, request):
+    """The gallery as an anonymous visitor sees it: URLs, intrinsic size (so
+    the page can reserve space and avoid layout shift) and both captions."""
+
+    def url(image):
+        return request.build_absolute_uri(image.url) if image else None
+
+    return [
+        {
+            "id": str(photo.pk),
+            "url": url(photo.image),
+            "thumbnail": url(photo.thumbnail) or url(photo.image),
+            "width": photo.width,
+            "height": photo.height,
+            "caption": {"bn": photo.caption_bn, "en": photo.caption_en},
+        }
+        for photo in school.photos.all()
+    ]
+
+
 class PublicSchoolPageSerializer(serializers.Serializer):
     """What an anonymous visitor may see: the school's public identity and
     page content, nothing internal (no is_commercial, accounts or students)."""
@@ -145,6 +181,7 @@ class PublicSchoolPageSerializer(serializers.Serializer):
             "logo": url(page.logo) if page else None,
             "cover_photo": url(page.cover_photo) if page else None,
             "content": page.content if page else {},
+            "gallery": public_gallery(school, request),
         }
 
 

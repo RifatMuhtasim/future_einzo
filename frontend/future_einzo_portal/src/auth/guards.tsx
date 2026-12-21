@@ -2,6 +2,7 @@ import { Navigate, Outlet } from 'react-router-dom'
 
 import type { Role } from '../api/types'
 import { ErrorState, LoadingState } from '../components/ui'
+import { useI18n } from '../i18n/I18nContext'
 import { useTenant, useTenantPaths } from '../tenant/useTenant'
 import { useAuth } from './AuthContext'
 
@@ -11,12 +12,13 @@ export function RequireSession() {
   const { slug } = useTenant()
   const paths = useTenantPaths()
   const { account, loading, loadError } = useAuth()
-  if (loading) return <LoadingState label="Checking your session…" />
+  const { t } = useI18n()
+  if (loading) return <LoadingState label={t.auth.checkingSession} />
   if (loadError && !account) {
     return (
       <div className="mx-auto max-w-md px-4 py-16">
         <ErrorState
-          message="We could not reach the server to check your session. Your sign-in is kept; check your connection and try again."
+          message={t.auth.sessionError}
           onRetry={() => window.location.reload()}
         />
       </div>

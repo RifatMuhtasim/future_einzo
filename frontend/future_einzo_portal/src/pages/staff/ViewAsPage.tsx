@@ -1,12 +1,13 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '../../api/client'
 import { impersonationApi } from '../../api/endpoints'
 import { useAuth } from '../../auth/AuthContext'
 import StudentProfileEditor from '../../components/StudentProfileEditor'
-import { ErrorState, LoadingState } from '../../components/ui'
+import { ButtonLink, ErrorState, LoadingState } from '../../components/ui'
+import { useI18n } from '../../i18n/I18nContext'
 import { isManager } from '../../nav'
 import { useTenantPaths } from '../../tenant/useTenant'
 
@@ -27,6 +28,7 @@ export default function ViewAsPage() {
 function ViewAs({ studentId, mode }: { studentId: string; mode: Mode }) {
   const { account } = useAuth()
   const paths = useTenantPaths()
+  const { t, f } = useI18n()
   const start = useMutation({ mutationFn: () => impersonationApi.start(studentId, mode) })
   const { mutate } = start
   const started = useRef(false)
@@ -40,21 +42,30 @@ function ViewAs({ studentId, mode }: { studentId: string; mode: Mode }) {
 
   const back = `${paths.app}/students/${studentId}`
 
-  if (start.isPending || start.isIdle) return <LoadingState label="Opening profile…" />
+  if (start.isPending || start.isIdle) return <LoadingState label={t.viewAs.opening} />
   if (start.isError) {
-    return <ErrorState message={errorMessage(start.error, 'This profile could not be opened.')} />
+    return <ErrorState message={errorMessage(start.error, t.viewAs.openError)} />
   }
 
   return (
     <>
-      <div role="status" className="sticky top-0 z-10 -mx-4 -mt-4 mb-6 flex flex-wrap items-center justify-between gap-3 bg-warm-600 px-4 py-3 text-sm text-white md:-mx-8 md:-mt-8 md:px-8">
+      <div
+        role="status"
+        className="sticky top-16 z-10 -mx-4 -mt-6 mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-sun-300 bg-sun-100 px-4 py-3 text-sm text-sun-800 sm:-mx-6 sm:px-6 lg:-mx-8 lg:-mt-8 lg:px-8"
+      >
         <p>
-          <strong>Viewing as {mode === 'parent' ? `parent${start.data?.parent ? ` (${start.data.parent.full_name})` : ' (no parent linked)'}` : 'student'}.</strong>{' '}
-          You are still signed in as {account?.full_name}. This view was logged.
+          <strong>
+            {mode === 'parent'
+              ? start.data?.parent
+                ? f(t.viewAs.asParent, { name: start.data.parent.full_name })
+                : t.viewAs.asParentNone
+              : t.viewAs.asStudent}
+          </strong>{' '}
+          {f(t.viewAs.stillYou, { name: account?.full_name ?? '' })}
         </p>
-        <Link to={back} className="rounded-lg bg-white px-3 py-1.5 font-medium text-warm-800 hover:bg-warm-50">
-          Exit view
-        </Link>
+        <ButtonLink to={back} variant="secondary" size="sm">
+          {t.viewAs.exit}
+        </ButtonLink>
       </div>
       <StudentProfileEditor studentId={studentId} asParent canRequestAdmission={account ? isManager(account.role) : false} />
     </>

@@ -21,6 +21,7 @@ function Routing({ base }: { base: string }) {
       <Route path={`${base}/login`} element={<p>LOGIN PAGE</p>} />
       <Route path={`${base}/app`} element={<RequireSession />}>
         <Route element={<RequireRole roles={['owner', 'admin', 'teacher']} />}>
+          <Route path="dashboard" element={<p>STAFF DASHBOARD</p>} />
           <Route path="students" element={<p>STUDENTS SCREEN</p>} />
         </Route>
         <Route element={<RequireRole roles={['owner', 'admin']} />}>
@@ -93,7 +94,7 @@ describe('RequireRole', () => {
     signedIn({ account: makeAccount('teacher') })
     visit(DOMAIN_TENANT, '/app/admissions')
     expect(screen.queryByText('ADMISSIONS SCREEN')).not.toBeInTheDocument()
-    expect(screen.getByText('STUDENTS SCREEN')).toBeInTheDocument()
+    expect(screen.getByText('STAFF DASHBOARD')).toBeInTheDocument()
   })
 
   it.each(['owner', 'admin'] as const)('lets a %s open the manager-only screen', (role) => {
@@ -106,7 +107,7 @@ describe('RequireRole', () => {
     signedIn({ account: makeAccount(role) })
     visit(DOMAIN_TENANT, '/app/children')
     expect(screen.queryByText('CHILDREN SCREEN')).not.toBeInTheDocument()
-    expect(screen.getByText('STUDENTS SCREEN')).toBeInTheDocument()
+    expect(screen.getByText('STAFF DASHBOARD')).toBeInTheDocument()
   })
 
   it('sends a parent who opens a staff or manager URL to their children', () => {

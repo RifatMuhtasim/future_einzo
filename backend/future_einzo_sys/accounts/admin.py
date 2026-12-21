@@ -2,7 +2,7 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import Account, AccountToken, School, SchoolDomain, SchoolPage, User
+from .models import Account, AccountToken, School, SchoolDomain, SchoolPage, SchoolPhoto, User
 
 
 class SchoolDomainInline(admin.TabularInline):
@@ -85,6 +85,12 @@ class AccountTokenAdmin(admin.ModelAdmin):
 @admin.register(SchoolPage)
 class SchoolPageAdmin(admin.ModelAdmin):
     list_display = ("school", "updated_at")
+
+
+@admin.register(SchoolPhoto)
+class SchoolPhotoAdmin(admin.ModelAdmin):
+    list_display = ("school", "caption_en", "position", "created_at")
+    list_filter = ("school",)
 
 
 @admin.register(SchoolDomain)

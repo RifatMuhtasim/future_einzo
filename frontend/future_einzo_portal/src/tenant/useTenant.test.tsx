@@ -21,11 +21,11 @@ describe('useTenantPaths', () => {
     expect(result.current).toMatchObject({ home: '/ideal', login: '/ideal/login', signup: '/ideal/signup', app: '/ideal/app' })
   })
 
-  it('lands parents on their children and staff on students', () => {
+  it('lands parents on their children and staff on their dashboard', () => {
     const { result } = renderHook(() => useTenantPaths(), { wrapper: wrapper(PATH_TENANT) })
     expect(result.current.landing({ role: 'parent' })).toBe('/ideal/app/children')
     for (const role of ['owner', 'admin', 'teacher'] as const) {
-      expect(result.current.landing({ role })).toBe('/ideal/app/students')
+      expect(result.current.landing({ role })).toBe('/ideal/app/dashboard')
     }
   })
 })

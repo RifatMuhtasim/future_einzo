@@ -6,7 +6,7 @@ from django.test import TestCase
 from rest_framework.test import APITestCase
 from rest_framework.throttling import ScopedRateThrottle
 
-from .models import Account, AccountToken, School, SchoolDomain, SchoolPage
+from .models import Account, AccountToken, School, SchoolDomain, SchoolPage, SchoolPhoto
 from .modes import SCHOOL_MODE_FEATURES, SchoolMode, school_feature
 from .testing import PASSWORD, login_as, make_account, make_school, reset_throttles
 
@@ -310,7 +310,7 @@ class SchoolPageTests(APITestCase):
 
     def test_public_page_exposes_nothing_internal(self):
         body = self.public("alpha").data
-        self.assertEqual(set(body), {"school", "domain", "logo", "cover_photo", "content"})
+        self.assertEqual(set(body), {"school", "domain", "logo", "cover_photo", "content", "gallery"})
         self.assertEqual(set(body["school"]), {"name", "slug", "mode", "address"})
 
     def test_unknown_and_inactive_schools_are_404(self):
@@ -390,6 +390,186 @@ class SchoolPageTests(APITestCase):
                 {"logo": SimpleUploadedFile("logo.png", b"nope", "image/png")}, format="multipart",
             )
             self.assertEqual(bad.status_code, 400)
+
+
+FULL_PAGE = {
+    "theme": {"accent": "#1d4ed8"},
+    "grades": ["play", "nursery", "class_1"],
+    "contact": {"phone": "+880 1711-000000", "email": "hello@alpha.example", "map_url": "https://maps.example/alpha"},
+    "social": [{"network": "facebook", "url": "https://facebook.com/alpha"}],
+    "en": {
+        "headline": "Alpha", "tagline": "Learning with pencils", "about": "About", "mission": "Mission",
+        "welcome": {"name": "Ms Rahman", "role": "Principal", "message": "Welcome!"},
+        "activities": [{"title": "Art", "description": "Drawing"}],
+        "learning": "We print, children write, teachers scan.",
+        "stats": [{"value": "350+", "label": "Students"}],
+        "notices": [{"title": "Admission open", "body": "Apply now", "date": "2027-01-10"}, {"title": "No date"}],
+        "admission": {"intro": "How to join", "steps": ["Create an account"], "documents": ["Birth certificate"]},
+        "faq": [{"question": "Fees?", "answer": "Ask the office."}],
+        "address": "Road 1, Dhaka", "hours": "Sun-Thu 8am-2pm",
+    },
+    "bn": {"headline": "আলফা", "faq": [{"question": "বেতন?", "answer": "অফিসে জিজ্ঞাসা করুন।"}]},
+}
+
+
+class SchoolPageSectionsTests(APITestCase):
+    """The optional homepage sections: every key is optional, old pages still
+    validate, and links can only be http(s)."""
+
+    def setUp(self):
+        reset_throttles()
+        self.school = make_school("alpha", name="Alpha Kindergarten")
+        login_as(self.client, make_account(self.school, "owner"))
+
+    def save(self, content):
+        return self.client.patch("/api/admin/school-page/", {"content": content}, format="json")
+
+    def test_a_page_with_every_section_saves_and_is_public(self):
+        response = self.save(FULL_PAGE)
+        self.assertEqual(response.status_code, 200, response.data)
+        public = self.client.get("/api/public/schools/alpha/page/").data
+        self.assertEqual(public["content"], FULL_PAGE)
+
+    def test_pages_saved_before_the_new_sections_still_validate(self):
+        old = {"en": {"headline": "Old", "about": "Text", "activities": [{"title": "Art", "description": "x"}]},
+               "bn": {"headline": "পুরনো"}}
+        self.assertEqual(self.save(old).status_code, 200)
+        self.assertEqual(self.save({}).status_code, 200)
+        self.assertEqual(self.save({"en": {}}).status_code, 200)
+
+    def test_an_empty_accent_means_the_default(self):
+        self.assertEqual(self.save({"theme": {"accent": ""}}).status_code, 200)
+        self.assertEqual(self.save({"theme": {}}).status_code, 200)
+
+    def test_bad_sections_are_rejected(self):
+        bad = [
+            {"theme": {"accent": "red"}},
+            {"theme": {"accent": "#12345"}},
+            {"theme": {"accent": "#0f766e", "font": "Comic Sans"}},
+            {"grades": ["class_9"]},
+            {"grades": ["play", "play"]},
+            {"grades": "play"},
+            {"contact": {"map_url": "javascript:alert(1)"}},
+            {"contact": {"email": "not-an-email"}},
+            {"contact": {"phone": "<script>"}},
+            {"contact": {"fax": "123"}},
+            {"social": [{"network": "myspace", "url": "https://myspace.com/a"}]},
+            {"social": [{"network": "facebook", "url": "javascript:alert(1)"}]},
+            {"social": [{"network": "facebook"}]},
+            {"en": {"notices": [{"title": "x", "date": "tomorrow"}]}},
+            {"en": {"notices": [{"title": "x", "html": "<b>"}]}},
+            {"en": {"stats": [{"value": "1", "label": "x"}] * 7}},
+            {"en": {"welcome": {"name": "x", "photo": "y"}}},
+            {"en": {"welcome": "text"}},
+            {"en": {"admission": {"steps": "one"}}},
+            {"en": {"admission": {"steps": ["x" * 301]}}},
+            {"en": {"faq": [{"question": 1, "answer": "x"}]}},
+            {"en": {"tagline": "x" * 301}},
+            {"layout": "fancy"},
+        ]
+        for content in bad:
+            self.assertEqual(self.save(content).status_code, 400, content)
+
+
+class SchoolGalleryTests(APITestCase):
+    def setUp(self):
+        import tempfile
+        from django.test import override_settings
+
+        reset_throttles()
+        media = override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+        media.enable()
+        self.addCleanup(media.disable)
+        self.a = make_school("alpha", name="Alpha")
+        self.b = make_school("beta", name="Beta")
+        self.owner_a = make_account(self.a, "owner")
+        self.owner_b = make_account(self.b, "owner")
+
+    def upload(self, data=None, **extra):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from students.tests import png_bytes
+
+        body = {"image": SimpleUploadedFile("class.png", data or png_bytes((1200, 900)), "image/png"), **extra}
+        return self.client.post("/api/admin/school-page/photos/", body, format="multipart")
+
+    def test_upload_makes_a_thumbnail_and_appears_on_the_public_page(self):
+        login_as(self.client, self.owner_a)
+        response = self.upload(caption_en="Art day", caption_bn="আঁকার দিন")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual((response.data["width"], response.data["height"]), (1200, 900))
+        self.assertTrue(response.data["thumbnail"].endswith(".webp"))
+        photo = SchoolPhoto.objects.get()
+        self.assertLessEqual(max(photo.thumbnail.width, photo.thumbnail.height), 800)
+
+        gallery = self.client.get("/api/public/schools/alpha/page/").data["gallery"]
+        self.assertEqual(len(gallery), 1)
+        self.assertEqual(gallery[0]["caption"], {"bn": "আঁকার দিন", "en": "Art day"})
+        self.assertEqual((gallery[0]["width"], gallery[0]["height"]), (1200, 900))
+        self.assertTrue(gallery[0]["thumbnail"].startswith("http"))
+        self.assertEqual(self.client.get("/api/public/schools/beta/page/").data["gallery"], [])
+
+    def test_uploads_keep_the_image_rules(self):
+        from django.test import override_settings
+
+        login_as(self.client, self.owner_a)
+        self.assertEqual(self.upload(data=b"not an image").status_code, 400)
+        with override_settings(MAX_IMAGE_UPLOAD_BYTES=10):
+            self.assertEqual(self.upload().status_code, 400)
+        self.assertFalse(SchoolPhoto.objects.exists())
+
+    def test_new_photos_go_last(self):
+        login_as(self.client, self.owner_a)
+        first, second = self.upload().data, self.upload().data
+        self.assertLess(first["position"], second["position"])
+
+    def test_the_gallery_has_a_limit(self):
+        from unittest import mock
+
+        login_as(self.client, self.owner_a)
+        with mock.patch.object(SchoolPhoto, "MAX_PER_SCHOOL", 1):
+            self.assertEqual(self.upload().status_code, 201)
+            self.assertEqual(self.upload().status_code, 400)
+
+    def test_captions_and_order_change_but_not_the_image(self):
+        login_as(self.client, self.owner_a)
+        photo = self.upload().data
+        url = f"/api/admin/school-page/photos/{photo['id']}/"
+        response = self.client.patch(url, {"caption_en": "Sports", "position": 9}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual((response.data["caption_en"], response.data["position"]), ("Sports", 9))
+        self.assertEqual(response.data["image"], photo["image"])
+
+    def test_delete_removes_the_photo_and_its_files(self):
+        login_as(self.client, self.owner_a)
+        self.upload()
+        photo = SchoolPhoto.objects.get()
+        image_path, thumb_path = photo.image.path, photo.thumbnail.path
+        response = self.client.delete(f"/api/admin/school-page/photos/{photo.pk}/")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(SchoolPhoto.objects.exists())
+        import os
+        self.assertFalse(os.path.exists(image_path) or os.path.exists(thumb_path))
+
+    def test_another_schools_photo_is_not_reachable(self):
+        login_as(self.client, self.owner_b)
+        theirs = self.upload().data["id"]
+        login_as(self.client, self.owner_a)
+        url = f"/api/admin/school-page/photos/{theirs}/"
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.patch(url, {"caption_en": "x"}, format="json").status_code, 404)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+        self.assertEqual(self.client.get("/api/admin/school-page/photos/").data, [])
+        self.assertTrue(SchoolPhoto.objects.filter(pk=theirs).exists())
+
+    def test_only_owner_and_admin_manage_the_gallery(self):
+        for role in ("teacher", "parent"):
+            login_as(self.client, make_account(self.a, role))
+            self.assertEqual(self.client.get("/api/admin/school-page/photos/").status_code, 403)
+            self.assertEqual(self.upload().status_code, 403)
+        login_as(self.client, make_account(self.a, "admin"))
+        self.assertEqual(self.upload().status_code, 201)
+        self.client.credentials()
+        self.assertEqual(self.client.get("/api/admin/school-page/photos/").status_code, 401)
 
 
 class OwnProfileTests(APITestCase):
